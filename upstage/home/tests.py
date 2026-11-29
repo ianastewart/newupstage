@@ -933,6 +933,73 @@ class EmptyTextTests(TestCase):
             block.clean()
 
 
+class ColumnButtonTests(TestCase):
+    """A three columns block's column can have a button at the bottom, linking to an anchor, a page or a web address."""
+
+    def render(self, block_type="columns_3", **column):
+        from home.models import Block, BlockColumn
+
+        block = Block.objects.create(name="Buttons", block_type=block_type)
+        BlockColumn.objects.create(block=block, position=0, title="First", text="<p>Words</p>", **column)
+        return render_to_string(block.template, {"block": block})
+
+    def test_the_button_is_a_link_at_the_bottom_of_the_column(self):
+        html = self.render(button_text="Book now", button_url="#tickets")
+        self.assertIn('<a href="#tickets" class="btn border-violet-950 bg-violet-950 text-white hover:bg-violet-900">Book now</a>', html)
+        self.assertLess(html.index("Words"), html.index("Book now"))
+
+    def test_blank_lines_at_the_end_of_the_text_do_not_hold_the_button_away(self):
+        from home.models import BlockColumn
+
+        blanks = "\r\n<!--StartFragment--><br><!--EndFragment--><p></p><p><!--EndFragment-->&nbsp;</p>"
+        column = BlockColumn(text="<p>One<br>two</p><p></p><p>Three</p>" + blanks)
+        self.assertEqual(column.text_before_button, "<p>One<br>two</p><p></p><p>Three</p>")
+
+    def test_there_is_no_button_without_text(self):
+        self.assertNotIn("btn", self.render(button_url="#tickets"))
+        self.assertNotIn("btn", self.render(button_text="   ", button_url="#tickets"))
+
+    def test_other_columns_blocks_have_no_buttons(self):
+        self.assertNotIn("btn", self.render("columns_2", button_text="Book now", button_url="#tickets"))
+
+    def post(self, **column):
+        from home.models import WebPage
+
+        self.client.force_login(backstage_user("buttons", "buttons@example.com", "a-Long-pa55word!"))
+        page = WebPage.objects.create(title="Buttons", slug="buttons")
+        data = {
+            "name": "Cols", "block_type": "columns_3", "title": "", "subtitle": "", "text": "", "layout": "text_left",
+            "image_size": "medium", "background_colour": "", "text_colour": "", "url": "",
+            "col-TOTAL_FORMS": "4", "col-INITIAL_FORMS": "0", "col-MIN_NUM_FORMS": "0", "col-MAX_NUM_FORMS": "4",
+        }
+        for index in range(3):
+            data[f"col-{index}-title"] = f"Column {index}"
+        data.update({f"col-0-{name}": value for name, value in column.items()})
+        return self.client.post(reverse("block-create", args=[page.pk]), data)
+
+    def test_the_button_is_saved_with_an_anchor_path_or_web_address(self):
+        from home.models import BlockColumn
+
+        self.assertEqual(self.post(button_text="Go", button_url="#tickets").status_code, 302)
+        self.assertEqual(BlockColumn.objects.filter(button_text="Go", button_url="#tickets").count(), 1)
+
+    def test_paths_and_web_addresses_are_accepted(self):
+        from home.models import button_link
+
+        for link in ("#tickets", "/page/about/", "https://example.com/"):
+            button_link(link)  # raises if refused
+
+    def test_button_text_needs_a_link(self):
+        response = self.post(button_text="Go", button_url="")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Say where the button goes.")
+
+    def test_a_bad_link_is_refused(self):
+        response = self.post(button_text="Go", button_url="javascript:alert(1)")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("button_url", response.context["formset"].forms[0].errors)
+
+
 class ColumnTitleTests(TestCase):
     """A column's title is centred at the top of its card, above the image."""
 

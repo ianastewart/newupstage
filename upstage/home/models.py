@@ -11,6 +11,11 @@ from django.utils.html import strip_tags
 link_url = RegexValidator(
     r"^(https?://\S+|/\S*)$", "Enter a full web address (https://...) or a path on this site, e.g. /page/about/."
 )
+# As link_url, or a #anchor: a block on the same page.
+button_link = RegexValidator(
+    r"^(https?://\S+|/\S*|#\S+)$",
+    "Enter #anchor (a block on this page), a path on this site, e.g. /page/about/, or a full web address (https://...).",
+)
 hex_colour = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Enter a colour as #rrggbb, e.g. #7a1f2b.")
 
 
@@ -27,6 +32,11 @@ def html_has_content(html):
     if _MEDIA_TAG.search(html):
         return True
     return bool(html_lib.unescape(strip_tags(html)).replace("\xa0", " ").strip())
+
+
+# Blank lines at the end of some rich text: spaces, line breaks, comments (pasted text brings them) and empty paragraphs.
+_BLANK = r"(?:\s|&nbsp;|<br\s*/?>|<!--(?:(?!-->).)*-->)"
+_TRAILING_BLANKS = re.compile(rf"(?:{_BLANK}|<p\b[^>]*>{_BLANK}*</p>)+\Z", re.IGNORECASE | re.DOTALL)
 
 
 def default_diary_shows():
@@ -513,6 +523,14 @@ class BlockColumn(models.Model):
         "Image link", max_length=500, blank=True, validators=[link_url],
         help_text="Where clicking the image goes: a web address, or a path on this site such as /page/about/.",
     )
+    button_text = models.CharField(
+        max_length=100, blank=True,
+        help_text="Three columns blocks: shows a button with this text at the bottom of the column.",
+    )
+    button_url = models.CharField(
+        "Button link", max_length=500, blank=True, validators=[button_link],
+        help_text="Where the button goes: #anchor for a block on this page, a path such as /page/about/, or a web address.",
+    )
 
     class Meta:
         ordering = ["position", "id"]
@@ -525,6 +543,16 @@ class BlockColumn(models.Model):
     @property
     def has_visible_text(self):
         return html_has_content(self.text)
+
+    @property
+    def text_before_button(self):
+        """The text without any blank lines at its end, which would hold a button away from it."""
+        return _TRAILING_BLANKS.sub("", self.text)
+
+    @property
+    def has_button(self):
+        """Whether the column has a button: it needs some text (spaces alone do not count) and somewhere to go."""
+        return bool(self.button_text.strip() and self.button_url)
 
     def __str__(self):
         return f"{self.block}: column {self.position + 1}"

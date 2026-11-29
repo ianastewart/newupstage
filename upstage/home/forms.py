@@ -67,10 +67,11 @@ class BlockColumnForm(forms.ModelForm):
 
     class Meta:
         model = BlockColumn
-        fields = ["title", "image", "text", "url"]
+        fields = ["title", "image", "text", "url", "button_text", "button_url"]
         widgets = {
             "text": RichTextWidget(attrs={"rows": 6}),
             "url": forms.TextInput(attrs={"placeholder": "https://... or /page/about/"}),
+            "button_url": forms.TextInput(attrs={"placeholder": "#anchor, /page/about/ or https://..."}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -81,6 +82,7 @@ class BlockColumnForm(forms.ModelForm):
         data = self.cleaned_data
         return not (
             data.get("image") or (data.get("title") or "").strip() or (data.get("text") or "").strip() or data.get("url")
+            or (data.get("button_text") or "").strip()
         )
 
 
@@ -113,6 +115,12 @@ class BaseBlockColumnFormSet(forms.BaseInlineFormSet):
         for form in self.in_order()[: self.required_columns]:
             if hasattr(form, "cleaned_data") and form.is_blank():
                 form.add_error(None, "This column needs an image, a title or some text.")
+        if self.required_columns == 3:  # only three columns blocks have buttons
+            for form in self.in_order()[:3]:
+                data = getattr(form, "cleaned_data", {})
+                # (A link that was refused already has its own message.)
+                if data.get("button_text") and data.get("button_url") == "":
+                    form.add_error("button_url", "Say where the button goes.")
 
     def save_columns(self, block):
         """Save the columns in order. A column that has been emptied is removed, and an empty new one skipped."""
