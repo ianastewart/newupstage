@@ -178,6 +178,15 @@ class EventForm(EventDetailsForm):
         return event
 
 
+class MultipleImageInput(forms.ClearableFileInput):
+    """A file chooser that allows several files; the form field itself checks one (the others are checked by the view)."""
+
+    allow_multiple_selected = True
+
+    def value_from_datadict(self, data, files, name):
+        return files.get(name)  # the last of the chosen files
+
+
 class ImageForm(forms.ModelForm):
     """
     The image library's upload form. For a headshot, the photo is cropped around a focus point (`focal_x` and

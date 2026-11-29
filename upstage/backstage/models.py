@@ -7,6 +7,7 @@ from django.db import models, transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.utils import timezone
+from django.utils.html import strip_tags
 from django.db.models import Case, Exists, F, Min, OuterRef, Q, Value, When
 from django_enum import EnumField
 
@@ -108,11 +109,29 @@ class Person(models.Model):
         """Note the consent as it is stored, to see later whether it has been changed."""
         self._stored_consent = (self.email_consent, self.publish_consent, self.consent_date)
 
+    @property
+    def has_profile(self):
+        """Whether the person has supplied a biography (with some text in it) and a photo."""
+        return bool(self.image_id and strip_tags(self.biography or "").strip())
+
+    def consent_for_new_profile(self):
+        """
+        A new person who has supplied a biography and a photo has agreed to be published and emailed: set both consents.
+        Does nothing for someone who already has any consent (or a consent date). Returns whether it set them.
+        """
+        if self.has_profile and not (self.email_consent or self.publish_consent or self.consent_date):
+            self.email_consent = self.publish_consent = True
+            return True
+        return False
+
     def save(self, *args, **kwargs):
         """
+        A person created with a biography and a photo is given email and publish consent (see consent_for_new_profile).
         Saving a change to the email or publish consent dates the consent today (so does a new person who has given
         either). A date set by hand in the same save is kept.
         """
+        if self._state.adding:
+            self.consent_for_new_profile()
         update_fields = kwargs.get("update_fields")
         stored = getattr(self, "_stored_consent", None)
         flags = (self.email_consent, self.publish_consent)

@@ -4,11 +4,13 @@ screen: a portrait takes two (three side by side) and a landscape four (so one l
 row is the same height because 3:4 across two columns is as tall as 3:2 across four (the space between pictures is
 padding inside each cell, not a grid gap, so that stays exactly true). Four columns on a tablet: two
 portraits, or one landscape. One image across on a mobile, at its own shape. `dense` lets a later picture fill a gap.
+A picture on its own is started part way across, so that it is in the middle (on a tablet a landscape fills the row).
+So is the first of two portraits that are the whole gallery, on a large screen (on a tablet they fill the row).
 {% endcomment %}
 <section aria-label="Gallery">
   <ul class="-m-2 grid grid-flow-dense grid-cols-1 md:grid-cols-4 lg:grid-cols-6">
     {% for item in gallery %}
-      <li class="p-2 {% if item.orientation == "landscape" %}md:col-span-4 lg:col-span-4 md:aspect-[3/2]{% else %}md:col-span-2 lg:col-span-2 md:aspect-[3/4]{% endif %}">
+      <li class="p-2 {% if item.orientation == "landscape" %}md:col-span-4 lg:col-span-4 md:aspect-[3/2]{% if gallery|length == 1 %} lg:col-start-2{% endif %}{% else %}md:col-span-2 lg:col-span-2 md:aspect-[3/4]{% if gallery|length == 1 %} md:col-start-2 lg:col-start-3{% elif gallery|length == 2 and forloop.first and gallery.1.orientation == "portrait" %} lg:col-start-2{% endif %}{% endif %}">
         <a href="{{ item.full_url }}" target="_blank" rel="noopener noreferrer" class="block h-full overflow-hidden rounded-box">
           <img src="{{ item.url }}" alt="{{ item.alt }}" loading="lazy" decoding="async" class="block h-auto w-full transition hover:opacity-90 md:h-full md:object-cover" />
         </a>

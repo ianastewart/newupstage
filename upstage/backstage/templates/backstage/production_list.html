@@ -4,9 +4,10 @@
 
 {% block content %}
 <div class="mx-auto max-w-6xl p-6">
-  <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-    <h1 class="text-3xl font-bold">{{ page_title }}</h1>
-    <div class="flex gap-2">
+  {# The heading is centred on the page, with the buttons to its right (below it on narrower screens). #}
+  <div class="mb-6 grid items-center justify-items-center gap-4 lg:grid-cols-[1fr_auto_1fr]">
+    <h1 class="text-center text-3xl font-bold lg:col-start-2">{{ page_title }}</h1>
+    <div class="flex gap-2 lg:justify-self-end">
       <a href="{% url 'parentproduction-create' %}" class="btn">New parent production</a>
       <a href="{{ create_view_url }}" class="btn btn-primary">New production</a>
     </div>

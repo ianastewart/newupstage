@@ -657,6 +657,74 @@ class UploadFromPersonFormTests(TestCase):
         self.assertRedirects(response, reverse("production-images", args=[production.pk]))
         self.assertEqual(Image.objects.get().image_type, "gallery")
 
+    def upload_many(self, names, tmp_media, **data):
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from PIL import Image as PILImage
+
+        files = []
+        for name in names:
+            buffer = BytesIO()
+            PILImage.new("RGB", (4, 4), "white").save(buffer, "PNG")
+            files.append(SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png"))
+        with override_settings(MEDIA_ROOT=tmp_media):
+            return self.client.post(reverse("image-create"), {"image": files, "image_type": "gallery", **data})
+
+    def test_several_images_can_be_added_to_a_production_named_after_their_files(self):
+        import tempfile
+
+        from backstage.models import Image
+
+        production = Production.objects.create(title="A Play")
+        with tempfile.TemporaryDirectory() as media:
+            response = self.upload_many(["Opening night.png", "Curtain call.png", "Cast photo.png"], media, production=production.pk)
+        self.assertRedirects(response, reverse("production-images", args=[production.pk]))
+        self.assertEqual(sorted(Image.objects.values_list("description", flat=True)), ["Cast photo", "Curtain call", "Opening night"])
+        self.assertEqual({i.image_type for i in Image.objects.all()}, {"gallery"})
+        self.assertEqual(production.images.count(), 3)
+        self.assertEqual(production.images.filter(is_default=True).count(), 1)
+
+    def test_one_of_several_files_that_is_not_an_image_adds_nothing(self):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        from backstage.models import Image
+
+        production = Production.objects.create(title="A Play")
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            good = self.upload_many(["ok.png"], media, production=production.pk).status_code
+            self.assertEqual(good, 302)
+            before = Image.objects.count()
+            from io import BytesIO
+
+            from PIL import Image as PILImage
+
+            buffer = BytesIO()
+            PILImage.new("RGB", (4, 4)).save(buffer, "PNG")
+            response = self.client.post(reverse("image-create"), {
+                "image": [SimpleUploadedFile("bad.png", b"not a picture", content_type="image/png"),
+                          SimpleUploadedFile("good.png", buffer.getvalue(), content_type="image/png")],
+                "image_type": "gallery", "production": production.pk,
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "bad.png")  # the file that is not a picture is named
+            self.assertEqual(Image.objects.count(), before)
+            response = self.client.post(reverse("image-create"), {
+                "image": [SimpleUploadedFile("good.png", buffer.getvalue(), content_type="image/png"),
+                          SimpleUploadedFile("bad.png", b"not a picture", content_type="image/png")],
+                "image_type": "gallery", "production": production.pk,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Image.objects.count(), before)
+
+    def test_the_production_uploader_allows_choosing_several_files(self):
+        production = Production.objects.create(title="A Play")
+        self.assertContains(self.uploader(f"?production={production.pk}"), "multiple")
+
     def test_the_description_starts_as_the_persons_name(self):
         response = self.uploader("?type=headshot&for_person=new&name=Ann+Actor")
         self.assertEqual(response.context["form"].initial["description"], "Ann Actor")
@@ -2024,6 +2092,41 @@ class NewActorWizardTests(TestCase):
         self.assertEqual(list(person.roles.all()), [self.actor])
         self.assertIn(person, self.client.get(reverse("actor-list")).context["actors"])
 
+    def test_a_new_person_with_a_biography_and_a_photo_gets_email_and_publish_consent(self):
+        from django.utils import timezone
+
+        self.step_one()
+        person = Person.objects.get()
+        self.assertFalse(person.publish_consent)  # no photo yet
+        self.client.post(reverse("image-create"), {"image": self.photo(), "for_person": person.pk, "wizard": "1"})
+        person.refresh_from_db()
+        self.assertTrue(person.email_consent and person.publish_consent)
+        self.assertEqual(person.consent_date, timezone.localdate())
+
+    def test_a_photo_without_a_biography_gives_no_consent(self):
+        self.step_one(biography="")
+        person = Person.objects.get()
+        self.client.post(reverse("image-create"), {"image": self.photo(), "for_person": person.pk, "wizard": "1"})
+        person.refresh_from_db()
+        self.assertIsNotNone(person.image)
+        self.assertFalse(person.email_consent or person.publish_consent)
+
+    def test_a_biography_without_a_photo_gives_no_consent(self):
+        self.step_one()
+        person = Person.objects.get()
+        self.assertFalse(person.email_consent or person.publish_consent)
+
+    def test_a_person_created_with_a_biography_and_a_photo_has_consent_but_an_existing_choice_is_kept(self):
+        from backstage.models import Image
+
+        photo = Image.objects.create(description="P", image="images/p.jpg", image_type="headshot")
+        new = Person.objects.create(first_name="A", last_name="B", biography="<p>Hi</p>", image=photo)
+        self.assertTrue(new.email_consent and new.publish_consent)
+        empty = Person.objects.create(first_name="C", last_name="D", biography="<p> </p>", image=photo)
+        self.assertFalse(empty.publish_consent)  # an empty biography does not count
+        no_publish = Person.objects.create(first_name="E", last_name="F", biography="<p>Hi</p>", image=photo, email_consent=True)
+        self.assertFalse(no_publish.publish_consent)  # a person who already chose is left alone
+
     def test_the_whole_wizard_skipping_the_photo(self):
         self.step_one()
         person = Person.objects.get()
@@ -3164,6 +3267,45 @@ class ParentProductionTests(TestCase):
         self.assertRedirects(response, reverse("production-detail", args=[pk]))
         self.assertTrue(Production.objects.get(pk=pk).is_parent)
 
+    def edit(self, production, **data):
+        data = {"title": production.title, "strap_line": "", "description": "", "type": production.type, **data}
+        return self.client.post(reverse("production-update", args=[production.pk]), data)
+
+    def test_only_a_parent_is_offered_to_be_made_normal(self):
+        child = Production.objects.create(title="Mirrors", type=Production.ProductionType.STAGE, parent=self.parent)
+        form = self.client.get(reverse("production-update", args=[self.parent.pk])).context["form"]
+        self.assertIn("make_normal", form.fields)
+        self.assertNotIn("parent", form.fields)
+        self.assertIn("The 1 production in it", form.fields["make_normal"].help_text)
+        form = self.client.get(reverse("production-update", args=[child.pk])).context["form"]
+        self.assertNotIn("make_normal", form.fields)
+        self.assertIn("parent", form.fields)
+
+    def test_a_parent_can_be_made_a_normal_production(self):
+        from backstage.models import ParentProduction
+
+        child = Production.objects.create(title="Mirrors", type=Production.ProductionType.STAGE, parent=self.parent)
+        person = Person.objects.create(first_name="Ann", last_name="Actor")
+        Cast.objects.create(production=self.parent, actor=person)
+        response = self.edit(self.parent, title="One show", make_normal="on")
+        self.assertRedirects(
+            response, reverse("production-detail", args=[self.parent.pk]), fetch_redirect_response=False
+        )
+        production = Production.objects.get(pk=self.parent.pk)
+        self.assertEqual(production.title, "One show")
+        self.assertFalse(production.is_parent)
+        self.assertFalse(ParentProduction.objects.filter(pk=production.pk).exists())
+        self.assertEqual(production.cast.count(), 1)  # what it has stays with it
+        child.refresh_from_db()
+        self.assertIsNone(child.parent)
+
+    def test_saving_a_parent_without_the_box_ticked_leaves_it_a_parent(self):
+        child = Production.objects.create(title="Mirrors", type=Production.ProductionType.STAGE, parent=self.parent)
+        self.edit(self.parent, title="Still an evening")
+        self.assertTrue(Production.objects.get(pk=self.parent.pk).is_parent)
+        child.refresh_from_db()
+        self.assertEqual(child.parent_id, self.parent.pk)
+
     def test_deleting_a_parent_keeps_its_children(self):
         child = Production.objects.create(title="Mirrors", type=Production.ProductionType.STAGE, parent=self.parent)
         self.parent.delete()
@@ -4026,7 +4168,7 @@ class ProductionTypeMenuTests(TestCase):
                              ("?type=other", "Other productions"), ("?type=nonsense", "Productions")):
             response = self.client.get(self.list + query)
             self.assertEqual(response.context["page_title"], title, query)
-            self.assertContains(response, f'<h1 class="text-3xl font-bold">{title}</h1>')
+            self.assertContains(response, f'<h1 class="text-center text-3xl font-bold lg:col-start-2">{title}</h1>')
             self.assertContains(response, f"<title>{title} · Upstage Surrey</title>")
 
     def test_the_type_choice_is_gone_but_the_type_survives_a_search(self):

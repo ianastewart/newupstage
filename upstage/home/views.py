@@ -208,13 +208,16 @@ def crew_list(request):
     return public_people_page(request, crew, "Crew", "The crew of Upstage Surrey.", "No crew to show yet.")
 
 
-def production_type_list(request, production_type, title, empty, dated=False, newest_added_first=False):
+def production_type_list(request, production_type, title, empty, dated=False, newest_added_first=False, archive_title=""):
     """
     The public page for one type of production: each one's image and title, linked to its page (a parent production, the
     evening that groups several plays, is left out: its plays are listed). With `dated`, newest
     first by the date of the first published performance or broadcast (shown under the image as month and year);
     productions with no date come last (alphabetical, or with `newest_added_first` the most recently added first).
     Otherwise alphabetical.
+
+    With `archive_title`, the productions with a published performance or broadcast still to come are first shown in
+    full (their public view) under Coming soon, soonest first, and the rest follow under that heading.
     """
     productions = (
         Production.objects.filter(type=production_type)
@@ -236,16 +239,41 @@ def production_type_list(request, production_type, title, empty, dated=False, ne
     productions = list(productions)
     names = ", ".join(production.title for production in productions[:6])
     description = f"{title} from Upstage Surrey" + (f": {names}{' and more' if len(productions) > 6 else ''}." if names else ".")
+    coming_soon = upcoming_productions([production.pk for production in productions]) if archive_title else []
+    shown_above = {production.pk for production in coming_soon}
     return render(request, "home/production_grid.html", {
-        "productions": productions, "title": title, "empty": empty,
+        "productions": [production for production in productions if production.pk not in shown_above],
+        "coming_soon": [production_view(p, public_view_options(request, p)) for p in coming_soon],
+        "title": title, "empty": empty, "archive_title": archive_title,
         "seo": seo(request, title=title, description=description),
     })
+
+
+def upcoming_productions(pks):
+    """Those of the productions `pks` with a published performance or broadcast date still to come, soonest first."""
+    return list(
+        public_view_queryset()
+        .filter(pk__in=pks)
+        .annotate(
+            next_date=Min(
+                "events__datetimes__datetime",
+                filter=Q(
+                    events__event_type__in=[Event.EventType.PERFORMANCE, Event.EventType.BROADCAST],
+                    events__publish__in=Event.SHOWN,
+                    events__datetimes__datetime__gte=timezone.now(),
+                ),
+            )
+        )
+        .filter(next_date__isnull=False)
+        .order_by("next_date", "title")
+    )
 
 
 @login_not_required
 def stage_shows(request):
     return production_type_list(
-        request, Production.ProductionType.STAGE, "Stage shows", "No stage shows to show yet.", dated=True
+        request, Production.ProductionType.STAGE, "Stage shows", "No stage shows to show yet.", dated=True,
+        archive_title="Stage show archive",
     )
 
 
@@ -350,19 +378,19 @@ def production_gallery(production, shown_image):
     return gallery_items(images)
 
 
-@login_not_required
-@xframe_options_sameorigin  # the backstage Public view tab shows it in a frame
-def public_production(request, pk):
+def public_view_queryset():
+    """Productions with what their public view needs fetched along with them."""
+    return Production.objects.prefetch_related("images__image", "cast__actor", "team__person", "team__role")
+
+
+def production_view(production, show):
     """
-    One production's public page: its title, strap line and description, the image chosen on the backstage Public view
-    tab (else the default image) with the Buy Tickets (or Listen) button under it, then the cast and the team.
+    What a production's public view (home/_production_view.html) shows: its title, strap line and description, the image
+    chosen on the backstage Public view tab (else the default image) with the Buy Tickets (or Listen) button under it,
+    then the cast and the team. `show` says which parts are wanted (see public_view_options).
     """
-    production = get_object_or_404(
-        Production.objects.prefetch_related("images__image", "cast__actor", "team__person", "team__role"), pk=pk
-    )
     production.find_listen_url(cached=True)
     ticket_url = production_ticket_url(production)
-    show = public_view_options(request, production)
     # A radio play's cast is kept back until it has a broadcast date.
     awaiting_date = production.type == Production.ProductionType.RADIO and production.broadcast_datetime is None
     if awaiting_date:
@@ -378,18 +406,13 @@ def public_production(request, pk):
         if pb.block.block_type != Block.BlockType.CONTACT
     ]
     shown_image = production.public_view_image
-    return render(request, "home/production_detail.html", {
+    return {
         "production": production,
         "page_blocks": page_blocks,
         "image": shown_image,
         "gallery": production_gallery(production, shown_image) if show["gallery"] else [],
         "show": show,
         "awaiting_date": awaiting_date,
-        # The Radio plays menu item is highlighted on a radio play's page.
-        "nav_section": "radio-archive" if production.type == Production.ProductionType.RADIO else "",
-        # The backstage Public view shows just the page's contents, the whole image fitting the window if it can.
-        "bare": "custom" in request.GET,
-        "base_template": "public_bare.html" if "custom" in request.GET else "public_base.html",
         "ticket_url": ticket_url,
         # The Listen now button is only offered when there is no Buy Tickets one.
         "listen_url": "" if ticket_url else production.public_listen_url,
@@ -398,6 +421,21 @@ def public_production(request, pk):
         "venue": production_venue(production),
         "team": team,
         "cast": cast,
+    }
+
+
+@login_not_required
+@xframe_options_sameorigin  # the backstage Public view tab shows it in a frame
+def public_production(request, pk):
+    """One production's public page: its public view (see production_view)."""
+    production = get_object_or_404(public_view_queryset(), pk=pk)
+    return render(request, "home/production_detail.html", {
+        **production_view(production, public_view_options(request, production)),
+        # The Radio plays menu item is highlighted on a radio play's page.
+        "nav_section": "radio-archive" if production.type == Production.ProductionType.RADIO else "",
+        # The backstage Public view shows just the page's contents, the whole image fitting the window if it can.
+        "bare": "custom" in request.GET,
+        "base_template": "public_bare.html" if "custom" in request.GET else "public_base.html",
         "seo": production_seo(request, production),
     })
 

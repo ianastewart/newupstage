@@ -1,0 +1,37 @@
+{# A production's public view: the box on its public page, also shown on the stage shows page for each one coming soon. #}
+<div class="space-y-6 rounded-box p-6 shadow-sm md:p-8" style="background-color: {{ production.public_background }};{% if production.public_text_colour %} color: {{ production.public_text_colour }};{% endif %}">
+  <header class="text-center">
+    {# Embedded in a page with its own heading (the stage shows' Coming soon), the title is a lower level heading. #}
+    {% if show.title %}{% if embedded %}<h2 class="text-3xl font-bold">{{ production.title }}</h2>{% else %}<h1 class="text-3xl font-bold">{{ production.title }}</h1>{% endif %}{% endif %}
+    {% if show.strap_line and production.strap_line %}<p class="mt-1 text-lg italic opacity-80">{{ production.strap_line }}</p>{% endif %}
+    {% if show.description and production.description %}<div class="mx-auto max-w-2xl">{{ production.description|linebreaks }}</div>{% endif %}
+  </header>
+  <div class="mx-auto w-full max-w-2xl">
+    {% if image %}
+      <img src="{{ image.image.url }}" alt="{{ image.description|default:production.title }}" fetchpriority="high" class="{% if bare %}mx-auto max-h-[75vh] w-auto max-w-full{% else %}block h-auto w-full{% endif %} rounded-box" />
+    {% endif %}
+    {# The button (or the archive message) centred under the image, with the venue logo beside it. #}
+    <div class="mt-4 flex flex-wrap items-center justify-center gap-4 text-center">
+      {% if ticket_url %}
+        <a href="{{ ticket_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Buy Tickets</a>
+      {% elif listen_url %}
+        <a href="{{ listen_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Listen now</a>
+      {% elif production.awaiting_archive %}
+        <p class="italic text-primary">Not yet in the Brooklands Radio archive. Please try later.</p>
+      {% endif %}
+      {% if video_url %}
+        <a href="{{ video_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Watch now</a>
+      {% endif %}
+      {% if show.venue_logo and venue.logo.image %}<img src="{{ venue.logo.image.url }}" alt="{{ venue.name }}" loading="lazy" class="h-auto max-h-[72px] w-auto max-w-full" />{% endif %}
+    </div>
+  </div>
+  {% if awaiting_date %}<p class="text-center text-lg italic">Awaiting broadcast date</p>{% endif %}
+  {% if show.cast or show.team %}{% include "home/_production_cast_team.html" %}{% endif %}
+  {% if show.gallery and gallery %}
+    {% include "home/_production_gallery.html" %}
+  {% endif %}
+  {# The blocks added on the backstage Public view tab, in their order. #}
+  {% for page_block in page_blocks %}
+    <div{% if page_block.block.anchor %} id="{{ page_block.block.anchor }}"{% endif %}>{% include page_block.block.template with block=page_block.block public_page=True %}</div>
+  {% endfor %}
+</div>

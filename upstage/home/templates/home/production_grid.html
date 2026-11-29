@@ -4,13 +4,24 @@
 
 {% block content %}
 <div class="mx-auto max-w-6xl p-6">
-  <h1 class="mb-6 text-3xl font-bold">{{ title }}</h1>
+  <h1 class="mb-6 text-3xl font-bold{% if coming_soon %} text-center{% endif %}">{% if coming_soon %}Coming soon{% else %}{{ title }}{% endif %}</h1>
 
-  {% if not productions %}
+  {% if coming_soon %}
+    <section class="mb-10 space-y-6">
+      {% for view in coming_soon %}
+        <div class="mx-auto max-w-5xl">
+          {% include "home/_production_view.html" with embedded=True production=view.production page_blocks=view.page_blocks image=view.image gallery=view.gallery show=view.show awaiting_date=view.awaiting_date ticket_url=view.ticket_url listen_url=view.listen_url video_url=view.video_url venue=view.venue team=view.team cast=view.cast %}
+        </div>
+      {% endfor %}
+    </section>
+    {% if productions %}<h2 class="mb-6 text-center text-3xl font-bold">{{ archive_title }}</h2>{% endif %}
+  {% endif %}
+
+  {% if not productions and not coming_soon %}
     <div class="rounded-box bg-base-200 p-12 text-center">
       <p>{{ empty }}</p>
     </div>
-  {% else %}
+  {% elif productions %}
     {# Cards about 20% wider than the old five-across grid: fewer to a row on a big screen, still two on a phone. #}
     <div class="flex flex-wrap justify-center gap-3">
       {% for production in productions %}

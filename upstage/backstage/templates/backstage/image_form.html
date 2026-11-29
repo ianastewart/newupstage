@@ -26,6 +26,9 @@
             </label>
             <p id="drop-message" role="status" aria-live="polite" class="mb-3 hidden text-sm"></p>
             {{ form }}
+            {% if production %}
+              <p id="multi-note" role="status" class="mt-3 hidden rounded-box bg-info/10 p-3 text-sm"></p>
+            {% endif %}
           </div>
           <div>
             {# Any type of image but a headshot (or before a file is chosen): the photo as it is. #}
@@ -106,11 +109,12 @@
         say('That is not a picture. Drop a JPEG, PNG, WebP or GIF image.', true);
         return;
       }
+      const kept = {% if production %}pictures{% else %}pictures.slice(0, 1){% endif %}; // a production takes several
       const chosen = new DataTransfer();
-      chosen.items.add(pictures[0]);
+      kept.forEach((file) => chosen.items.add(file));
       input.files = chosen.files;
       input.dispatchEvent(new Event('change', { bubbles: true })); // the preview and the headshot tool follow, as for a chosen file
-      say(files.length > 1 ? `Only one image can be uploaded at a time, so ${pictures[0].name} is used.` : `${pictures[0].name} is ready to upload.`, false);
+      say(kept.length > 1 ? `${kept.length} images are ready to upload.` : files.length > 1 ? `Only one image can be uploaded at a time, so ${pictures[0].name} is used.` : `${pictures[0].name} is ready to upload.`, false);
     };
     let depth = 0; // dragenter and dragleave come in pairs for every element crossed
     window.addEventListener('dragenter', (event) => { if (hasFiles(event)) { event.preventDefault(); depth += 1; highlight(true); } });
@@ -207,6 +211,21 @@
       plain.classList.toggle('hidden', show);
       if (show) draw();
     };
+
+    // Several images chosen for a production: they are all of one type, which is chosen first, and each is named after its file.
+    const multiNote = document.getElementById('multi-note');
+    const descriptionBox = document.getElementById('id_description')?.closest('div');
+    const submitButton = document.querySelector('#id_image').form.querySelector('button[type=submit]');
+    const singleLabel = submitButton.textContent;
+    const manyMode = () => {
+      if (!multiNote) return;
+      const count = input.files.length;
+      multiNote.classList.toggle('hidden', count < 2);
+      if (descriptionBox) descriptionBox.classList.toggle('hidden', count > 1);
+      submitButton.textContent = count > 1 ? `Add ${count} images` : singleLabel;
+      if (count > 1) multiNote.textContent = `${count} images chosen. Choose the image type for all of them first: each image is named after its file.`;
+    };
+    input.addEventListener('change', manyMode);
 
     input.addEventListener('change', () => {
       const file = input.files[0];

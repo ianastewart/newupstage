@@ -1,10 +1,13 @@
+import os
 import re
 
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import CharField, Count, Exists, F, Min, OuterRef, Prefetch, Q, Value
 from django.db.models.functions import Coalesce, Lower, NullIf, TruncDate
 from django.http import HttpResponseForbidden, JsonResponse, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
-from django.forms import HiddenInput
+from django.forms import BooleanField, HiddenInput
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -289,6 +292,7 @@ class ImageView(CRUDView):
             form = super().get_form(data, files, **kwargs)
             form.fields["image_type"].choices = [(kind.value, kind.label) for kind in allowed]
             form.allowed_types = allowed
+            form.fields["image"].widget = forms.MultipleImageInput(attrs={"accept": "image/*"})  # several can be chosen
             return form
         if data is None and self.role == Role.CREATE:
             initial = kwargs.setdefault("initial", {})
@@ -397,7 +401,32 @@ class ImageView(CRUDView):
         production_id = self.request.POST.get("production") or self.request.GET.get("production", "")
         return models.Production.objects.filter(pk=production_id).first() if production_id.isdigit() else None
 
+    def add_many_to_production(self, form, production, files):
+        """Several images chosen for a production: one image each, all of the chosen type, named after its file."""
+        image_field = form.fields["image"]
+        problems = []
+        for file in files:
+            try:
+                image_field.clean(file)
+            except ValidationError as error:
+                problems.append(f"{file.name}: {' '.join(error.messages)}")
+        if problems:
+            for problem in problems:
+                form.add_error("image", problem)
+            return self.form_invalid(form)
+        image_type = form.cleaned_data["image_type"]
+        with transaction.atomic():
+            for file in files:
+                image = models.Image(description=os.path.splitext(file.name)[0][:255], image_type=image_type)
+                image.image.save(file.name, file, save=True)
+                models.ProductionImage.objects.create(production=production, image=image)
+            models.ProductionImage.ensure_default(production)
+        return redirect("production-images", pk=production.pk)
+
     def form_valid(self, form):
+        files = self.request.FILES.getlist("image")
+        if self.role == Role.CREATE and len(files) > 1 and (production := self.get_upload_production()):
+            return self.add_many_to_production(form, production, files)
         response = super().form_valid(form)
         if self.role == Role.CREATE and (production := self.get_upload_production()):
             # The new image goes straight onto the production (as its default if it's the first).
@@ -406,7 +435,10 @@ class ImageView(CRUDView):
         if self.role == Role.CREATE and (person := self.get_upload_wizard_person()):
             # The new actor / writer wizard: the uploaded photo is the person's photo.
             person.image = self.object
-            person.save(update_fields=["image"])
+            fields = ["image"]
+            if person.consent_for_new_profile():  # a biography and now a photo: published and emailed (dated by save)
+                fields += ["email_consent", "publish_consent"]
+            person.save(update_fields=fields)
         return response
 
     def get_success_url(self):
@@ -791,6 +823,31 @@ class ProductionView(CRUDView):
     model = models.Production
     fields = ["title", "strap_line", "description", "type", "is_musical", "parent"]
     paginate_by = 24
+
+    def get_form(self, data=None, files=None, **kwargs):
+        """Editing a parent production offers to make it a normal one, and not the parent field (a parent has none)."""
+        form = super().get_form(data, files, **kwargs)
+        production = kwargs.get("instance")
+        if self.role == Role.UPDATE and production.is_parent:
+            del form.fields["parent"]
+            count = models.Production.objects.filter(parent_id=production.pk).count()
+            form.fields["make_normal"] = BooleanField(
+                required=False,
+                label="Make this a normal production",
+                help_text=(
+                    f"The {count} production{'s' if count != 1 else ''} in it will be kept, but no longer be part of it."
+                    if count else "It has no productions in it."
+                ),
+            )
+        return form
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            response = super().form_valid(form)
+            if form.cleaned_data.get("make_normal"):
+                # Only the parent's own row goes: the production stays, and its children are left with no parent.
+                models.ParentProduction.objects.get(pk=self.object.pk).delete(keep_parents=True)
+        return response
 
     def get_type(self):
         production_type = self.request.GET.get("type")

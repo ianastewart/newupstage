@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from django.template.loader import render_to_string
@@ -2312,6 +2313,31 @@ class GalleryTests(TestCase):
         with PILImage.open(self.root / name) as picture:
             return picture.size
 
+    def test_a_picture_on_its_own_is_centred(self):
+        url = reverse("public-production", args=[self.production.pk])
+        self.link(self.make("cover.jpg", (400, 300), kind="production"), default=True)
+        self.link(self.make("one.jpg", (900, 1200)))
+        self.assertContains(self.client.get(url), "md:col-start-2 lg:col-start-3")
+        self.link(self.make("two.jpg", (900, 1200)))
+        self.assertNotContains(self.client.get(url), "md:col-start")
+        self.production.images.exclude(is_default=True).delete()
+        self.link(self.make("wide.jpg", (1500, 1000)))
+        response = self.client.get(url)
+        self.assertContains(response, "lg:col-start-2")
+        self.assertNotContains(response, "md:col-start")
+
+    def test_two_portraits_are_centred(self):
+        url = reverse("public-production", args=[self.production.pk])
+        self.link(self.make("cover.jpg", (400, 300), kind="production"), default=True)
+        self.link(self.make("one.jpg", (900, 1200)))
+        two = self.link(self.make("two.jpg", (900, 1200)))
+        self.assertContains(self.client.get(url), "lg:col-start-2", count=1)  # the first one: the other follows it
+        self.link(self.make("three.jpg", (900, 1200)))
+        self.assertNotContains(self.client.get(url), "col-start")
+        self.production.images.exclude(is_default=True).exclude(pk=two.pk).delete()
+        self.link(self.make("wide.jpg", (1500, 1000)))
+        self.assertNotContains(self.client.get(url), "col-start")  # a portrait and a landscape fill the row
+
     # ---- the resized copies
     def test_a_portrait_is_shrunk_to_fit_600_by_800_and_a_landscape_to_1200_by_800(self):
         from backstage.renditions import make_rendition
@@ -2721,6 +2747,48 @@ class StageShowsListTests(TestCase):
     def titles(self):
         return [p.title for p in self.client.get(reverse("stage-shows")).context["productions"]]
 
+    def coming_soon(self):
+        return [v["production"].title for v in self.client.get(reverse("stage-shows")).context["coming_soon"]]
+
+    def test_shows_to_come_are_shown_in_full_before_the_archive_and_not_repeated(self):
+        now = timezone.now()
+        self.production("Later", now + timedelta(days=60))
+        soon = self.production("Soon", now + timedelta(days=6))
+        soon.description = "All about it."
+        soon.save()
+        self.production("Past", now - timedelta(days=30))
+        self.production("Hidden", now + timedelta(days=5), publish="not_published")
+        self.production("Audition only", now + timedelta(days=5), kind="audition")
+        self.production("Film", now + timedelta(days=5), type="film")
+        self.assertEqual(self.coming_soon(), ["Soon", "Later"])
+        self.assertEqual(self.titles(), ["Past", "Audition only", "Hidden"])
+        html = self.client.get(reverse("stage-shows")).content.decode()
+        self.assertLess(html.index("Coming soon"), html.index("All about it."))
+        self.assertLess(html.index("All about it."), html.index("Stage show archive"))
+        self.assertLess(html.index("Stage show archive"), html.index("Past</p>"))
+        self.assertNotIn("Soon</p>", html)  # no card for it in the archive
+        # Coming soon is the page's heading, in place of Stage shows.
+        headings = re.findall(r"<h1[^>]*>([^<]*)</h1>", html)
+        self.assertEqual(headings, ["Coming soon"])
+        # Both headings are centred, in the same size.
+        self.assertIn('<h1 class="mb-6 text-3xl font-bold text-center">', html)
+        self.assertIn('<h2 class="mb-6 text-center text-3xl font-bold">Stage show archive</h2>', html)
+        self.assertEqual(html.count("Coming soon"), 1)
+
+    def test_with_nothing_to_come_there_are_no_sub_headings(self):
+        self.production("Past", timezone.now() - timedelta(days=30))
+        response = self.client.get(reverse("stage-shows"))
+        self.assertNotContains(response, "Coming soon")
+        self.assertNotContains(response, "Stage show archive")
+        self.assertContains(response, ">Stage shows</h1>")
+
+    def test_with_only_shows_to_come_there_is_no_archive_or_empty_message(self):
+        self.production("Soon", timezone.now() + timedelta(days=6))
+        response = self.client.get(reverse("stage-shows"))
+        self.assertContains(response, "Coming soon")
+        self.assertNotContains(response, "Stage show archive")
+        self.assertNotContains(response, "No stage shows to show yet.")
+
     def test_newest_first_by_the_date_of_the_first_published_performance(self):
         now = timezone.now()
         self.production("Old", now - timedelta(days=400))
@@ -2728,7 +2796,8 @@ class StageShowsListTests(TestCase):
         self.production("Soon", now + timedelta(days=60))
         self.production("Undated A")
         self.production("Hidden date", now + timedelta(days=500), publish="not_published")  # not shown: no date
-        self.assertEqual(self.titles(), ["Soon", "Recent", "Old", "Hidden date", "Undated A"])
+        self.assertEqual(self.coming_soon(), ["Soon"])
+        self.assertEqual(self.titles(), ["Recent", "Old", "Hidden date", "Undated A"])
 
     def test_a_run_counts_from_its_first_date(self):
         from backstage.models import EventDateTime
@@ -2736,8 +2805,11 @@ class StageShowsListTests(TestCase):
         now = timezone.now()
         run = self.production("Run", now - timedelta(days=100))
         self.production("Single", now - timedelta(days=50))
-        EventDateTime.objects.create(event=run.events.first(), datetime=now + timedelta(days=20))  # a later night
+        EventDateTime.objects.create(event=run.events.first(), datetime=now - timedelta(days=20))  # a later night
         self.assertEqual(self.titles(), ["Single", "Run"])
+        EventDateTime.objects.create(event=run.events.first(), datetime=now + timedelta(days=20))  # still running
+        self.assertEqual(self.coming_soon(), ["Run"])
+        self.assertEqual(self.titles(), ["Single"])
 
     def test_the_month_and_year_are_shown_under_the_image(self):
         import datetime
