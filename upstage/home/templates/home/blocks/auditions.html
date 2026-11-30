@@ -15,8 +15,9 @@ The cards use the theme's card colours, so they stand out on any background colo
     {% for production in productions %}
       {# The whole card is a link to the audition's page: the title's link is stretched over it, and the links inside (image, writers, days) sit above it. #}
       <li class="relative grid items-center gap-4 rounded-box bg-[#050b2a] p-4 text-white shadow-sm transition hover:shadow-md md:grid-cols-[2fr_3fr_3fr]">
-        {# Column 1: the audition days (just the date, not the time). #}
+        {# Column 1: the type of production (Musical for a stage play marked as one), then the audition days (just the date, not the time). #}
         <div class="text-center">
+        <div class="mb-1"><span class="badge badge-secondary">{% if production.is_musical %}Musical{% else %}{{ production.get_type_display }}{% endif %}</span></div>
         <div class="text-2xl font-semibold">Auditions</div>
         <ul class="space-y-1 text-xl">
           {% for day in production.audition_days %}

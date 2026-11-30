@@ -2027,6 +2027,37 @@ class PublicProductionTests(TestCase):
         self.assertNotIn("images/Nextplace.png", self.client.get(self.url).content.decode())
 
 
+class CrewPageTests(TestCase):
+    def test_people_with_neither_a_photo_nor_a_biography_are_left_out(self):
+        director = Role.objects.get_or_create(name="Director")[0]
+        photo = Image.objects.create(description="Face", image="images/face.jpg", image_type="headshot")
+        for name, extra in (("Photo", {"image": photo}), ("Words", {"biography": "<p>Directs.</p>"}), ("Neither", {})):
+            Person.objects.create(first_name=name, last_name="Crew", publish_consent=True, **extra).roles.add(director)
+        response = self.client.get(reverse("public-crew"))
+        self.assertEqual([p.first_name for p in response.context["people"]], ["Photo", "Words"])
+
+
+class AuditionTypeBadgeTests(TestCase):
+    def test_the_type_of_production_is_in_a_badge_above_the_word_auditions(self):
+        from backstage.models import Event, EventDateTime
+        from home.models import Block
+
+        production = Production.objects.create(title="Try Out", type="stage")
+        event = Event.objects.create(event_type="audition", publish="published")
+        event.productions.add(production)
+        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
+        block = Block.objects.create(name="Auditions", block_type="auditions")
+        html = render_to_string(block.template, {"block": block})
+        badge = '<span class="badge badge-secondary">Stage play</span>'
+        self.assertIn(badge, html)
+        self.assertLess(html.index(badge), html.index(">Auditions</div>"))
+        production.is_musical = True
+        production.save()
+        html = render_to_string(block.template, {"block": Block.objects.get(pk=block.pk)})
+        self.assertIn('<span class="badge badge-secondary">Musical</span>', html)
+        self.assertNotIn("Stage play", html)
+
+
 class SeoTests(TestCase):
     """Search tags on the public pages, the sitemap and robots.txt."""
 

@@ -200,9 +200,10 @@ def writer_list(request):
 
 @login_not_required
 def crew_list(request):
-    """The public crew page: everyone with a role other than Actor or Writer who has agreed to be published."""
+    """The public crew page: everyone with a role other than Actor or Writer who has agreed to be published and has a photo or a biography."""
     crew = (
         Person.objects.filter(publish_consent=True, roles__in=Role.objects.exclude(name__in=["Actor", "Writer"]))
+        .filter(Q(image__isnull=False) | ~Q(biography=""))
         .select_related("image").distinct().order_by(*public_people_ordering())
     )
     return public_people_page(request, crew, "Crew", "The crew of Upstage Surrey.", "No crew to show yet.")
