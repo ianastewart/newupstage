@@ -40,10 +40,10 @@ class WebPageSitemap(Sitemap):
 
 
 class ProductionSitemap(Sitemap):
-    """Every production has its page."""
+    """Every published production has its page."""
 
     def items(self):
-        return list(Production.objects.annotate(last_date=Max("events__datetimes__datetime")).order_by("pk"))
+        return list(Production.objects.filter(published=True).annotate(last_date=Max("events__datetimes__datetime")).order_by("pk"))
 
     def location(self, production):
         return reverse("public-production", args=[production.pk])

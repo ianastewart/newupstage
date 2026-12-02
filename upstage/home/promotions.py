@@ -1,21 +1,30 @@
-"""The promotion block: the promotion image of the production of the next promoted event."""
+"""The promotion block: the promotion image of the next promoted production."""
+from django.db.models import Exists, F, Min, OuterRef, Q
 from django.utils import timezone
 
-from backstage.models import Event, EventDateTime, Image
+from backstage.models import Event, EventDateTime, Image, Production
+
+# The events whose dates say whether a production is still to come.
+SHOW_KINDS = [Event.EventType.PERFORMANCE, Event.EventType.BROADCAST]
 
 
-def next_promoted_date():
+def promoted_productions():
     """
-    The soonest date still to come of an event that is Promoted (whatever its type) and belongs to a production, with
-    the event and its ticket site. None if there isn't one.
+    The published, promoted productions that are still to come, soonest first: those with a performance (or broadcast)
+    date still to come, and those with no performance at all (last, newest first). One whose performances are all past
+    is left out.
     """
     return (
-        EventDateTime.objects.filter(
-            event__publish=Event.Publish.PROMOTED, event__productions__isnull=False, datetime__gte=timezone.now()
+        Production.objects.filter(published=True, promoted=True)
+        .annotate(
+            next_date=Min(
+                "events__datetimes__datetime",
+                filter=Q(events__event_type__in=SHOW_KINDS, events__datetimes__datetime__gte=timezone.now()),
+            ),
+            has_shows=Exists(Event.objects.filter(productions=OuterRef("pk"), event_type__in=SHOW_KINDS)),
         )
-        .select_related("event__ticket_site")
-        .order_by("datetime", "pk")
-        .first()
+        .filter(Q(next_date__isnull=False) | Q(has_shows=False))
+        .order_by(F("next_date").asc(nulls_last=True), "-pk")
     )
 
 
@@ -35,29 +44,23 @@ def promotion_image(production):
 
 def next_promotion():
     """
-    What the promotion block shows: (the promotion image, the address to buy tickets) of the next promoted event, or
-    (None, "") if no promoted event has a date to come, or its production has no promotion image. An event of several
-    productions uses the first (by title) that has a promotion image. The tickets are those of the event's ticket site.
+    What the promotion block shows: (the promotion image, the address to buy tickets) of the first promoted production
+    (see promoted_productions), or (None, "") if there is none or it has no promotion image.
     """
-    date = next_promoted_date()
-    if date is None:
-        return None, ""
-    for production in date.event.productions.order_by("title", "pk"):
-        if image := promotion_image(production):
-            site = date.event.ticket_site
-            return image, (site.url if site and site.url else "")
+    production = promoted_productions().first()
+    if production and (image := promotion_image(production)):
+        return image, production_ticket_url(production)
     return None, ""
 
 
 def production_ticket_url(production):
     """
-    Where to buy tickets for a production: the ticket site address of its soonest published (or promoted) event that
+    Where to buy tickets for a production: the ticket site address of its soonest event that
     still has a date to come and a ticket site with an address. Empty if there is none.
     """
     date = (
         EventDateTime.objects.filter(
             event__productions=production,
-            event__publish__in=Event.SHOWN,
             event__ticket_site__url__gt="",
             datetime__gte=timezone.now(),
         )
@@ -70,14 +73,13 @@ def production_ticket_url(production):
 
 def production_venue(production):
     """
-    The venue to show for a production: that of its soonest published (or promoted) event still to come, or failing that
+    The venue to show for a production: that of its soonest event still to come, or failing that
     of its latest one before now, among those whose venue has a logo. None if there is none.
     """
     now = timezone.now()
     dates = list(
         EventDateTime.objects.filter(
             event__productions=production,
-            event__publish__in=Event.SHOWN,
             event__venue__logo__isnull=False,
         ).select_related("event__venue__logo")
     )

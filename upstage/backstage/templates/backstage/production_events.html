@@ -19,7 +19,6 @@
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <h3 class="text-3xl font-bold">{{ event.get_event_type_display }}</h3>
-                  {% if event.publish == 'published' %}<span class="badge badge-sm badge-outline">Published</span>{% elif event.publish == 'promoted' %}<span class="badge badge-sm badge-primary">Promoted</span>{% endif %}
                 </div>
                 <p class="mt-1 text-sm opacity-80">
                   {% if event.venue %}{{ event.venue }}{% else %}No venue yet{% endif %}
@@ -91,7 +90,6 @@
       {% endif %}
       <div class="grid gap-x-4 sm:grid-cols-2">
         {{ event_form.event_type.as_field_group }}
-        {{ event_form.publish.as_field_group }}
         {{ event_form.venue.as_field_group }}
         {{ event_form.ticket_url.as_field_group }}
         {{ event_form.listen_url.as_field_group }}

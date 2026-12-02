@@ -113,7 +113,7 @@ class ProductionTeamForm(forms.ModelForm):
 
 class EventDetailsForm(forms.ModelForm):
     """
-    An event's type, whether it is published, venue, where to buy tickets and description. The tickets are a web address that is typed in,
+    An event's type, venue, where to buy tickets and description. The tickets are a web address that is typed in,
     not picked from a list: it is kept as a TicketSite (found by its address, or made, named after the website).
     """
 

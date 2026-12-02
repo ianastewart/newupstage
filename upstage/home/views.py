@@ -221,7 +221,7 @@ def production_type_list(request, production_type, title, empty, dated=False, ne
     full (their public view) under Coming soon, soonest first, and the rest follow under that heading.
     """
     productions = (
-        Production.objects.filter(type=production_type)
+        Production.objects.filter(type=production_type, published=True)
         .filter(~Exists(ParentProduction.objects.filter(pk=OuterRef("pk"))))  # the plays of an evening, not the evening
         .prefetch_related("images__image")
     )
@@ -230,7 +230,7 @@ def production_type_list(request, production_type, title, empty, dated=False, ne
         productions = productions.annotate(
             show_date=Min(
                 "events__datetimes__datetime",
-                filter=Q(events__event_type__in=shown, events__publish__in=Event.SHOWN),
+                filter=Q(events__event_type__in=shown),
             )
         ).order_by(
             F("show_date").desc(nulls_last=True), F("parent_id").asc(nulls_first=True), "-id" if newest_added_first else "title"
@@ -254,13 +254,12 @@ def upcoming_productions(pks):
     """Those of the productions `pks` with a published performance or broadcast date still to come, soonest first."""
     return list(
         public_view_queryset()
-        .filter(pk__in=pks)
+        .filter(pk__in=pks, published=True)
         .annotate(
             next_date=Min(
                 "events__datetimes__datetime",
                 filter=Q(
                     events__event_type__in=[Event.EventType.PERFORMANCE, Event.EventType.BROADCAST],
-                    events__publish__in=Event.SHOWN,
                     events__datetimes__datetime__gte=timezone.now(),
                 ),
             )
@@ -323,9 +322,9 @@ def cast_by_actor_name(cast):
 
 
 def radio_plays():
-    """Every production that is a radio play, latest broadcast first (those with no date last)."""
+    """Every published production that is a radio play, latest broadcast first (those with no date last)."""
     return (
-        Production.objects.filter(type=Production.ProductionType.RADIO)
+        Production.objects.filter(type=Production.ProductionType.RADIO, published=True)
         .with_broadcast_date()
         .prefetch_related("images__image")
         .order_by(F("broadcast_at").desc(nulls_last=True), "title")
@@ -429,7 +428,11 @@ def production_view(production, show):
 @xframe_options_sameorigin  # the backstage Public view tab shows it in a frame
 def public_production(request, pk):
     """One production's public page: its public view (see production_view)."""
-    production = get_object_or_404(public_view_queryset(), pk=pk)
+    # An unpublished production has no public page (a logged-in user may look: the backstage Public view tab does).
+    queryset = public_view_queryset()
+    if not request.user.is_authenticated:
+        queryset = queryset.filter(published=True)
+    production = get_object_or_404(queryset, pk=pk)
     return render(request, "home/production_detail.html", {
         **production_view(production, public_view_options(request, production)),
         # The Radio plays menu item is highlighted on a radio play's page.
@@ -452,7 +455,7 @@ def auditions(request):
 
 @login_not_required
 def event_detail(request, pk):
-    """One event's public page: what it is, where, every date, who it is for and how to get tickets. Published events only."""
+    """One event's public page: what it is, where, every date, who it is for and how to get tickets. Only events of a published production."""
     event = get_object_or_404(
         Event.objects.published()
         .select_related("venue__logo", "ticket_site")

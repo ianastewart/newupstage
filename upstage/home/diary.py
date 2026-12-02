@@ -1,7 +1,7 @@
 """The diary block: productions with events of the chosen kinds (recent or upcoming), with the details of those events."""
 import calendar
 
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 
 from backstage.models import Event, EventDateTime, Production
@@ -40,7 +40,7 @@ def periods(shows, now):
 
 def diary_productions(shows=("upcoming_stage",)):
     """
-    The productions that have a published (or promoted) event of any of the chosen kinds (those already past, most recent
+    The published productions that have an event of any of the chosen kinds (those already past, most recent
     first, then those still to come, soonest first): recent radio plays (broadcast in the last 6 months, at most the 4 newest), upcoming radio
     plays and upcoming stage plays (performances). Each production has `diary_events`: its events of those kinds,
     earliest first, each with
@@ -55,7 +55,9 @@ def diary_productions(shows=("upcoming_stage",)):
     if not in_period:
         return []
     dates = (
-        EventDateTime.objects.filter(in_period, event__publish__in=Event.SHOWN)
+        EventDateTime.objects.filter(
+            in_period, Exists(Production.objects.filter(published=True, events=OuterRef("event_id")))
+        )
         .select_related("event__venue__logo", "event__ticket_site")
         .prefetch_related("event__productions")
         .order_by("datetime", "pk")
@@ -71,6 +73,8 @@ def diary_productions(shows=("upcoming_stage",)):
     by_production = {}
     for event in events.values():  # already earliest first
         for production in event.productions.all():
+            if not production.published:
+                continue
             by_production.setdefault(production.pk, (production, []))[1].append(event)
     result = []
     images = Production.objects.filter(pk__in=by_production).prefetch_related("images__image", "team__person", "team__role")

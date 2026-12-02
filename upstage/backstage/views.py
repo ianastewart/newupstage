@@ -209,6 +209,17 @@ def _public_image_choices(production):
     )
 
 
+def production_publish(request, pk):
+    """POST from the production page's switches: Published, and Promoted (which needs Published)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    production = get_object_or_404(models.Production, pk=pk)
+    production.published = "published" in request.POST
+    production.promoted = production.published and "promoted" in request.POST
+    production.save(update_fields=["published", "promoted"])
+    return redirect("production-detail", pk=production.pk)
+
+
 # The parts of a production's public page that can be switched off on the Public view tab: (name, label).
 PUBLIC_PARTS = [
     ("title", "Title"), ("strap_line", "Strap line"), ("description", "Description"), ("venue_logo", "Venue logo"), ("cast", "Cast"),
@@ -853,7 +864,7 @@ class ProductionView(CRUDView):
         production_type = self.request.GET.get("type")
         return production_type if production_type in models.Production.ProductionType.values else None
 
-    # A production is published when it has a Published or Promoted event.
+    # A production is published when its Published switch is on.
     PUBLISHED_FILTERS = [("published", "Published"), ("not_published", "Not published")]
 
     def get_published(self):

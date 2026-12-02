@@ -2610,7 +2610,7 @@ class EventsTabEditButtonTests(TestCase):
     def test_saving_goes_back_to_the_events_tab(self):
         url = reverse("event-update", args=[self.event.pk])
         response = self.client.post(url, {
-            "event_type": "rehearsal", "publish": "not_published", "description": "Run through", "venue": "",
+            "event_type": "rehearsal", "description": "Run through", "venue": "",
             "production": self.production.pk,
         })
         self.assertRedirects(response, self.tab)
@@ -2620,7 +2620,7 @@ class EventsTabEditButtonTests(TestCase):
     def test_a_production_the_event_is_not_part_of_is_ignored(self):
         url = reverse("event-update", args=[self.event.pk])
         response = self.client.post(url, {
-            "event_type": "performance", "publish": "not_published", "description": "", "venue": "", "ticket_site": "",
+            "event_type": "performance", "description": "", "venue": "", "ticket_site": "",
             "production": self.other.pk,
         })
         self.assertEqual(response.status_code, 302)
@@ -2645,7 +2645,7 @@ class EventTicketWebsiteTests(TestCase):
         self.edit_url = reverse("event-update", args=[self.event.pk])
 
     def post_edit(self, **extra):
-        data = {"event_type": "performance", "publish": "not_published", "description": "", "venue": "", **extra}
+        data = {"event_type": "performance", "description": "", "venue": "", **extra}
         return self.client.post(self.edit_url, data)
 
     def test_the_edit_page_has_a_web_address_field_and_no_ticket_site_list(self):
@@ -2676,7 +2676,7 @@ class EventTicketWebsiteTests(TestCase):
         other = Event.objects.create(event_type="performance")
         self.post_edit(ticket_url="https://tickets.example.com/panto")
         self.client.post(reverse("event-update", args=[other.pk]), {
-            "title": "Matinee", "event_type": "performance", "publish": "not_published", "description": "", "venue": "", "ticket_url": "https://tickets.example.com/panto",
+            "title": "Matinee", "event_type": "performance", "description": "", "venue": "", "ticket_url": "https://tickets.example.com/panto",
         })
         other.refresh_from_db()
         self.event.refresh_from_db()
@@ -2707,7 +2707,7 @@ class EventTicketWebsiteTests(TestCase):
 
     def test_creating_an_event_from_the_events_tab_with_an_address(self):
         response = self.client.post(reverse("production-events", args=[self.production.pk]), {
-            "action": "create", "event_type": "performance", "publish": "not_published", "venue": "", "description": "",
+            "action": "create", "event_type": "performance", "venue": "", "description": "",
             "ticket_url": "https://tickets.example.com/gala", "first_datetime": "",
         })
         self.assertEqual(response.status_code, 302)
@@ -2731,7 +2731,8 @@ class EventTicketWebsiteTests(TestCase):
         EventDateTime.objects.create(event=self.event, datetime=timezone.now() + timedelta(days=5))
         poster = Image.objects.create(description="poster", image="images/poster.jpg", image_type="promotion")
         ProductionImage.objects.create(production=self.production, image=poster, is_default=True)
-        self.post_edit(ticket_url="https://tickets.example.com/panto", publish="promoted")  # the promotion block uses promoted events
+        self.post_edit(ticket_url="https://tickets.example.com/panto")
+        Production.objects.filter(pk=self.production.pk).update(published=True, promoted=True)  # the block uses promoted productions
         block = Block.objects.create(name="Promo", block_type="promotion")
         self.assertIn('href="https://tickets.example.com/panto"', render_to_string(block.template, {"block": block}))
 
@@ -2910,76 +2911,101 @@ class BroadcastMigrationTests(TransactionTestCase):
         self.assertEqual(new.get_model("backstage", "Event").objects.count(), 1)
 
 
-class EventPublishTests(TestCase):
-    """An event is Not published, Published or Promoted."""
+class ProductionFlagsMigrationTests(TransactionTestCase):
+    """Migration 0044: a production with a Published (or Promoted) event becomes Published; with a Promoted one, Promoted."""
+
+    before = [("backstage", "0043_production_published_promoted")]
+    after = [("backstage", "0045_remove_event_publish")]
+
+    def apps_at(self, targets):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(targets)
+        return executor.loader.project_state(targets).apps
+
+    def tearDown(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_flags_come_from_the_events(self):
+        old = self.apps_at(self.before)
+        Production, Event = old.get_model("backstage", "Production"), old.get_model("backstage", "Event")
+        for title, publishes in [("none", ()), ("draft", ("not_published",)), ("live", ("not_published", "published")), ("star", ("promoted",))]:
+            production = Production.objects.create(title=title)
+            for publish in publishes:
+                production.events.add(Event.objects.create(event_type="performance", publish=publish))
+        self.apps_at(self.after)
+        from backstage.models import Production as Current
+
+        flags = {p.title: (p.published, p.promoted) for p in Current.objects.all()}
+        self.assertEqual(flags, {"none": (False, False), "draft": (False, False), "live": (True, False), "star": (True, True)})
+
+
+class ProductionPublishSwitchTests(TestCase):
+    """A production is Published and, if published, can also be Promoted: two switches on its details page."""
 
     def setUp(self):
         from backstage.models import Event
 
         self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
         self.production = Production.objects.create(title="Panto")
-        self.event = Event.objects.create(event_type="performance")
-        self.event.productions.add(self.production)
-        self.edit_url = reverse("event-update", args=[self.event.pk])
-        self.tab = reverse("production-events", args=[self.production.pk])
+        self.url = reverse("production-publish", args=[self.production.pk])
+        self.detail = reverse("production-detail", args=[self.production.pk])
 
-    def post_edit(self, **extra):
-        data = {"event_type": "performance", "description": "", "venue": "", **extra}
-        return self.client.post(self.edit_url, data)
+    def flags(self):
+        self.production.refresh_from_db()
+        return self.production.published, self.production.promoted
 
-    def test_the_options_are_not_published_published_and_promoted(self):
+    def test_both_start_false(self):
+        self.assertEqual(self.flags(), (False, False))
+
+    def test_the_events_have_no_publish_option(self):
         from backstage.models import Event
 
-        self.assertEqual(
-            Event.Publish.choices,
-            [("not_published", "Not published"), ("published", "Published"), ("promoted", "Promoted")],
-        )
+        event = Event.objects.create(event_type="performance")
+        event.productions.add(self.production)
+        self.assertNotContains(self.client.get(reverse("event-update", args=[event.pk])), 'name="publish"')
+        self.assertNotContains(self.client.get(reverse("production-events", args=[self.production.pk])), 'name="publish"')
 
-    def test_an_event_starts_not_published(self):
-        self.assertEqual(self.event.publish, "not_published")
-        self.assertEqual(self.event.get_publish_display(), "Not published")
+    def test_the_page_has_the_switches_and_promoted_is_greyed_out_until_published(self):
+        html = self.client.get(self.detail).content.decode()
+        self.assertIn('name="published"', html)
+        self.assertRegex(html, r'name="promoted"[^>]* disabled')
+        Production.objects.filter(pk=self.production.pk).update(published=True)
+        html = self.client.get(self.detail).content.decode()
+        self.assertIn("checked", html[html.index('name="published"'):])
+        self.assertNotRegex(html, r'name="promoted"[^>]* disabled')
 
-    def test_the_edit_page_offers_the_three_options_with_the_current_one_chosen(self):
-        html = self.client.get(self.edit_url).content.decode()
-        self.assertRegex(html, r'<select name="publish"')
-        for value, label in (("not_published", "Not published"), ("published", "Published"), ("promoted", "Promoted")):
-            self.assertIn(f'<option value="{value}"', html)
-            self.assertIn(f">{label}</option>", html)
-        self.assertRegex(html, r'<option value="not_published" selected>')
+    def test_publishing_and_promoting(self):
+        self.assertRedirects(self.client.post(self.url, {"published": "on"}), self.detail)
+        self.assertEqual(self.flags(), (True, False))
+        self.client.post(self.url, {"published": "on", "promoted": "on"})
+        self.assertEqual(self.flags(), (True, True))
 
-    def test_the_new_event_dialog_offers_it_too(self):
-        html = self.client.get(self.tab).content.decode()
-        self.assertRegex(html, r'<select name="publish"')
-        self.assertIn(">Promoted</option>", html)
+    def test_unpublishing_also_unpromotes(self):
+        self.client.post(self.url, {"published": "on", "promoted": "on"})
+        self.client.post(self.url, {})
+        self.assertEqual(self.flags(), (False, False))
 
-    def test_each_option_can_be_saved(self):
-        for value in ("published", "promoted", "not_published"):
-            self.assertEqual(self.post_edit(publish=value).status_code, 302)
-            self.event.refresh_from_db()
-            self.assertEqual(self.event.publish, value)
+    def test_promoted_without_published_is_ignored(self):
+        self.client.post(self.url, {"promoted": "on"})
+        self.assertEqual(self.flags(), (False, False))
 
-    def test_something_else_is_refused(self):
-        response = self.post_edit(publish="everywhere")
-        self.assertEqual(response.status_code, 200)
-        self.event.refresh_from_db()
-        self.assertEqual(self.event.publish, "not_published")
+    def test_saving_an_unpublished_production_clears_promoted(self):
+        self.production.promoted = True
+        self.production.save()
+        self.assertEqual(self.flags(), (False, False))
+        self.production.promoted = True
+        self.production.save(update_fields=["promoted"])
+        self.assertEqual(self.flags(), (False, False))
 
-    def test_a_new_event_from_the_tab_can_be_published_straight_away(self):
-        self.client.post(self.tab, {
-            "action": "create", "event_type": "rehearsal", "publish": "promoted",
-            "venue": "", "description": "", "ticket_url": "", "first_datetime": "",
-        })
-        self.assertEqual(self.production.events.get(event_type="rehearsal").publish, "promoted")
-
-    def test_the_tab_shows_published_and_promoted_events(self):
-        from backstage.models import Event
-
-        for title, value in (("Quiet", "not_published"), ("Out", "published"), ("Star", "promoted")):
-            Event.objects.create(event_type="performance", publish=value).productions.add(self.production)
-        html = self.client.get(self.tab).content.decode()
-        self.assertEqual(html.count(">Published</span>"), 1)
-        self.assertEqual(html.count(">Promoted</span>"), 1)
-        self.assertNotIn(">Not published</span>", html)  # the usual state is not shown
+    def test_it_is_a_post(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
 
 
 class EventWithoutTitleTests(TestCase):
@@ -3015,7 +3041,7 @@ class EventWithoutTitleTests(TestCase):
 
     def test_an_event_can_be_made_without_a_title(self):
         response = self.client.post(self.tab, {
-            "action": "create", "event_type": "performance", "publish": "published", "venue": "", "description": "",
+            "action": "create", "event_type": "performance", "venue": "", "description": "",
             "ticket_url": "", "first_datetime": "",
         })
         self.assertEqual(response.status_code, 302)
@@ -3092,7 +3118,7 @@ class EventTypeFieldsTests(TestCase):
     """A performance has a ticket website, a broadcast a listen address; other types neither."""
 
     def data(self, event_type, **extra):
-        return {"event_type": event_type, "publish": "published", "ticket_url": "https://tickets.example.com/x",
+        return {"event_type": event_type, "ticket_url": "https://tickets.example.com/x",
                 "listen_url": "https://listen.example.com/x", **extra}
 
     def test_a_broadcast_keeps_only_its_listen_address(self):
@@ -3137,8 +3163,8 @@ class ListenUrlOnBroadcastEventTests(TestCase):
         event = Event.objects.create(event_type="broadcast", listen_url="https://listen.example.com/a")
         event.productions.add(production)
         self.assertEqual((production.listen_url, production.public_listen_url), ("https://listen.example.com/a", ""))  # not published yet
-        event.publish = "published"
-        event.save()
+        production.published = True
+        production.save()
         self.assertEqual(production.public_listen_url, "https://listen.example.com/a")
 
     def test_broadcast_event_makes_one_if_there_is_none(self):
@@ -3146,7 +3172,9 @@ class ListenUrlOnBroadcastEventTests(TestCase):
 
         production = Production.objects.create(title="A Radio Play", type="radio")
         event = production.broadcast_event()
-        self.assertEqual((event.event_type, event.publish), ("broadcast", "published"))
+        self.assertEqual(event.event_type, "broadcast")
+        production.refresh_from_db()
+        self.assertTrue(production.published)  # a production given a Broadcast event is published
         self.assertEqual(production.broadcast_event(), event)  # and then finds it
         self.assertEqual(Event.objects.count(), 1)
 
@@ -3175,15 +3203,10 @@ class ProductionPublishedFilterTests(TestCase):
 
         cls.user = backstage_user("member", "member@example.com", "a-Long-pa55word!")
 
-        def make(title, *publishes):
-            production = Production.objects.create(title=title)
-            for publish in publishes:
-                Event.objects.create(event_type="performance", publish=publish).productions.add(production)
-
-        make("Live Play", "published")
-        make("Promoted Play", "not_published", "promoted")
-        make("Draft Play", "not_published")
-        make("No Events Play")
+        Production.objects.create(title="Live Play", published=True)
+        Production.objects.create(title="Promoted Play", published=True, promoted=True)
+        Production.objects.create(title="Draft Play")
+        Production.objects.create(title="No Events Play")
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -3192,7 +3215,7 @@ class ProductionPublishedFilterTests(TestCase):
         response = self.client.get(reverse("production-list") + query)
         return sorted(p.title for p in response.context["object_list"])
 
-    def test_published_means_a_published_or_promoted_event(self):
+    def test_published_means_the_published_switch_is_on(self):
         self.assertEqual(self.titles("?published=published"), ["Live Play", "Promoted Play"])
 
     def test_not_published_is_the_rest(self):
@@ -3442,29 +3465,24 @@ class NavbarLightLogoTests(TestCase):
         self.assertNotContains(self.client.get(reverse("production-list")), 'data-logo="light"')
 
 
-class ProductionPublishedTests(TestCase):
-    """A production is published when it has a Published or Promoted event."""
+class EventPublishedQuerySetTests(TestCase):
+    """An event is public when at least one of its productions is published."""
 
-    def make(self, title, *publishes):
+    def test_events_follow_their_productions(self):
         from backstage.models import Event
 
-        production = Production.objects.create(title=title)
-        for publish in publishes:
-            production.events.add(Event.objects.create(event_type="performance", publish=publish))
-        return production
-
-    def test_property(self):
-        self.assertFalse(self.make("None").published)
-        self.assertFalse(self.make("Hidden", "not_published").published)
-        self.assertTrue(self.make("Shown", "not_published", "published").published)
-        self.assertTrue(self.make("Pushed", "promoted").published)
-
-    def test_querysets_agree_with_the_property(self):
-        for title, publishes in [("A", ()), ("B", ("not_published",)), ("C", ("published",)), ("D", ("promoted", "published"))]:
-            self.make(title, *publishes)
-        self.assertEqual(sorted(Production.objects.published().values_list("title", flat=True)), ["C", "D"])
-        self.assertEqual(sorted(Production.objects.unpublished().values_list("title", flat=True)), ["A", "B"])
-        self.assertEqual(Production.objects.published().count(), len([p for p in Production.objects.all() if p.published]))
+        live = Production.objects.create(title="Live", published=True)
+        also_live = Production.objects.create(title="Also live", published=True)
+        draft = Production.objects.create(title="Draft")
+        shared = Event.objects.create(event_type="performance")
+        shared.productions.add(live, also_live)
+        mixed = Event.objects.create(event_type="performance")
+        mixed.productions.add(live, draft)
+        hidden = Event.objects.create(event_type="performance")
+        hidden.productions.add(draft)
+        orphan = Event.objects.create(event_type="performance")
+        self.assertEqual(sorted(Event.objects.published().values_list("pk", flat=True)), sorted([shared.pk, mixed.pk]))
+        self.assertEqual(Event.objects.published().count(), 2)  # no duplicates for an event of two published productions
 
 
 class FindListenUrlTests(TestCase):
@@ -3472,8 +3490,8 @@ class FindListenUrlTests(TestCase):
         from django.core.cache import cache
         cache.clear()
         from backstage.models import Event
-        self.production = Production.objects.create(title="The Good Guard", type="radio")
-        self.production.events.add(Event.objects.create(event_type="broadcast", publish="published"))
+        self.production = Production.objects.create(title="The Good Guard", type="radio", published=True)
+        self.production.events.add(Event.objects.create(event_type="broadcast"))
         self.patch = mock.patch("scraper.scrape.find_brooklands_play")
         self.find = self.patch.start()
         self.addCleanup(self.patch.stop)
@@ -3505,7 +3523,7 @@ class FindListenUrlTests(TestCase):
     def test_other_productions_are_not_blocked_by_a_miss(self):
         self.find.return_value = None
         self.production.find_listen_url(cached=True)
-        other = Production.objects.create(title="Other", type="radio")
+        other = Production.objects.create(title="Other", type="radio", published=True)
         other.events.add(self.production.events.first())
         other.find_listen_url(cached=True)
         self.assertEqual(self.find.call_count, 2)

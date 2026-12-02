@@ -16,12 +16,12 @@ class RadioArchiveTests(TestCase):
         now = timezone.now()
         # Only the image's file name is stored: nothing is written to the media folder.
         cls.image = Image.objects.create(description="Cover", image="images/test-cover.jpg")
-        cls.old = Production.objects.create(title="Old Play")
+        cls.old = Production.objects.create(title="Old Play", published=True)
         cls.old.set_broadcast(now - timedelta(days=100))
-        cls.new = Production.objects.create(title="New Play")
+        cls.new = Production.objects.create(title="New Play", published=True)
         cls.new.set_broadcast(now - timedelta(days=1))
-        cls.undated = Production.objects.create(title="Undated Play")
-        cls.stage = Production.objects.create(title="A Stage Play", type=Production.ProductionType.STAGE)
+        cls.undated = Production.objects.create(title="Undated Play", published=True)
+        cls.stage = Production.objects.create(title="A Stage Play", type=Production.ProductionType.STAGE, published=True)
         ProductionImage.objects.create(production=cls.new, image=cls.image, is_default=True)
 
         writer, director = Role.objects.get_or_create(name="Writer")[0], Role.objects.get_or_create(name="Director")[0]
@@ -94,14 +94,15 @@ class RadioArchiveTests(TestCase):
         self.assertNotContains(self.client.get(url), "Listen now")
         from backstage.models import Event
 
-        event = Event.objects.create(event_type="broadcast", publish="published", listen_url="https://example.com/listen")
+        event = Event.objects.create(event_type="broadcast", listen_url="https://example.com/listen")
         event.productions.add(self.new)
         response = self.client.get(url)
         self.assertContains(response, "Listen now")
         self.assertContains(response, 'href="https://example.com/listen"')
-        event.publish = "not_published"  # only a published broadcast's address is offered
-        event.save()
-        self.assertNotContains(self.client.get(url), "Listen now")
+        self.new.published = False  # an unpublished production has no public page, so no address is offered
+        self.new.save()
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.new.public_listen_url, "")
 
     def test_the_radio_plays_menu_item_is_highlighted_on_a_radio_plays_page(self):
         response = self.client.get(reverse("public-production", args=[self.new.pk]))
@@ -1125,7 +1126,7 @@ class HeroFadeInTimeTests(TestCase):
 
 
 class PromotionBlockTests(TestCase):
-    """A promotion block shows the promotion image of the production of the next promoted event."""
+    """A promotion block shows the promotion image of the next promoted production."""
 
     @classmethod
     def setUpTestData(cls):
@@ -1140,9 +1141,11 @@ class PromotionBlockTests(TestCase):
         """A production with an event of that type (promoted, unless told otherwise) `days` from now, and images [(description, type, default)]."""
         from backstage.models import Event, EventDateTime, ProductionImage
 
-        production = Production.objects.create(title=title)
+        production = Production.objects.create(
+            title=title, published=publish in ("promoted", "published"), promoted=publish == "promoted"
+        )
         if days is not None:
-            event = Event.objects.create(event_type=event_type, publish=publish)
+            event = Event.objects.create(event_type=event_type)
             event.productions.add(production)
             EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=days, hours=hours))
         for description, image_type, default in images:
@@ -1160,21 +1163,21 @@ class PromotionBlockTests(TestCase):
         self.assertIn(("promotion", "Promotion"), Block.BlockType.choices)
         self.assertEqual(self.block.template, "home/blocks/promotion.html")
 
-    def test_it_shows_the_promotion_image_of_the_production_with_the_next_promoted_event(self):
+    def test_it_shows_the_promotion_image_of_the_next_promoted_production(self):
         self.production("Later", days=30, images=[("later-poster", "promotion", True)])
         self.production("Sooner", days=5, images=[("sooner-poster", "promotion", True)])
         html = self.shown()
         self.assertIn("sooner-poster.jpg", html)
         self.assertNotIn("later-poster", html)
 
-    def test_past_promoted_events_do_not_count(self):
+    def test_a_promoted_production_whose_performances_are_all_past_does_not_count(self):
         self.production("Over", days=-3, images=[("over-poster", "promotion", True)])
         self.production("Coming", days=9, images=[("coming-poster", "promotion", True)])
         html = self.shown()
         self.assertIn("coming-poster.jpg", html)
         self.assertNotIn("over-poster", html)
 
-    def test_only_promoted_events_count(self):
+    def test_only_promoted_productions_count(self):
         self.production("Quiet", days=2, publish="not_published", images=[("quiet-poster", "promotion", True)])
         self.production("Listed", days=3, publish="published", images=[("listed-poster", "promotion", True)])
         self.production("Starring", days=20, images=[("star-poster", "promotion", True)])
@@ -1183,7 +1186,7 @@ class PromotionBlockTests(TestCase):
         self.assertNotIn("quiet-poster", html)
         self.assertNotIn("listed-poster", html)
 
-    def test_a_promoted_event_of_any_type_counts(self):
+    def test_a_promoted_production_counts_whatever_its_event_type(self):
         from home.models import Block
 
         for kind in ("audition", "rehearsal", "performance", "broadcast", "other"):
@@ -1192,32 +1195,41 @@ class PromotionBlockTests(TestCase):
             fresh = Block.objects.get(pk=self.block.pk)  # a block remembers what it found, so each page load has its own
             self.assertIn(f"{kind}-poster.jpg", self.shown(fresh), kind)
 
-    def test_nothing_is_shown_when_no_event_is_promoted(self):
+    def test_nothing_is_shown_when_no_production_is_promoted(self):
         self.production("Quiet", days=2, publish="not_published", images=[("quiet-poster", "promotion", True)])
         self.production("Listed", days=3, publish="published", images=[("listed-poster", "promotion", True)])
         self.assertEqual(self.shown().strip(), "")
 
-    def test_a_promoted_event_that_has_no_production_is_ignored(self):
+    def test_a_promoted_production_with_no_events_is_shown_after_those_with_a_date_to_come(self):
+        self.production("Undated", images=[("undated-poster", "promotion", True)])
+        self.assertIn("undated-poster.jpg", self.shown())
+        self.production("Dated", days=40, images=[("dated-poster", "promotion", True)])
+        from home.models import Block
+
+        html = self.shown(Block.objects.get(pk=self.block.pk))
+        self.assertIn("dated-poster.jpg", html)
+        self.assertNotIn("undated-poster", html)
+
+    def test_a_production_that_is_promoted_but_not_published_is_ignored(self):
+        hidden = self.production("Hidden", days=1, images=[("hidden-poster", "promotion", True)])
+        Production.objects.filter(pk=hidden.pk).update(published=False, promoted=True)
+        self.production("Later", days=9, images=[("later-poster", "promotion", True)])
+        html = self.shown()
+        self.assertIn("later-poster.jpg", html)
+        self.assertNotIn("hidden-poster", html)
+
+    def test_one_future_performance_is_enough(self):
         from backstage.models import Event, EventDateTime
 
-        loose = Event.objects.create(event_type="performance", publish="promoted")
-        EventDateTime.objects.create(event=loose, datetime=timezone.now() + timedelta(days=1))
-        self.production("Later", days=9, images=[("later-poster", "promotion", True)])
-        self.assertIn("later-poster.jpg", self.shown())
+        show = self.production("Run", days=-5, images=[("run-poster", "promotion", True)])
+        later = Event.objects.create(event_type="performance")
+        later.productions.add(show)
+        EventDateTime.objects.create(event=later, datetime=timezone.now() + timedelta(days=6))
+        self.assertIn("run-poster.jpg", self.shown())
 
-    def test_an_event_of_several_productions_uses_the_first_by_title_that_has_a_promotion_image(self):
-        from backstage.models import Event, EventDateTime, ProductionImage
-
-        bare = Production.objects.create(title="Aaa no poster")
-        second = self.production("Bbb", images=[("bbb-poster", "promotion", True)])
-        third = self.production("Ccc", images=[("ccc-poster", "promotion", True)])
-        event = Event.objects.create(event_type="performance", publish="promoted")
-        for production in (third, second, bare):
-            event.productions.add(production)
-        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=2))
-        html = self.shown()
-        self.assertIn("bbb-poster.jpg", html)
-        self.assertNotIn("ccc-poster", html)
+    def test_an_audition_does_not_stop_a_production_with_no_performance_being_shown(self):
+        self.production("Casting", days=3, event_type="audition", images=[("casting-poster", "promotion", True)])
+        self.assertIn("casting-poster.jpg", self.shown())
 
     def test_the_soonest_of_a_productions_dates_counts(self):
         from backstage.models import Event, EventDateTime
@@ -1288,7 +1300,7 @@ class PromotionBlockTests(TestCase):
         self.assertRegex(html, r'data-for="image text_image cast promotion"')
         self.assertRegex(html, r'data-for="text_image split promotion"')
         self.assertRegex(html, r'(?s)<div data-for="image text_image cast hero_image split">.*?name="image"')
-        self.assertIn("promotion image of the production of the next event marked Promoted", html)
+        self.assertIn("promotion image of the next production marked Promoted", html)
 
     def test_it_takes_few_queries(self):
         from django.db import connection
@@ -1365,7 +1377,7 @@ class PromotionBlockTests(TestCase):
 
         show = self.ticketed("Show", 20, url="https://tickets.example.com/later")
         sooner = Event.objects.create(
-            event_type="performance", publish="promoted", ticket_site=TicketSite.objects.create(name="Preview", url="https://tickets.example.com/preview")
+            event_type="performance", ticket_site=TicketSite.objects.create(name="Preview", url="https://tickets.example.com/preview")
         )
         sooner.productions.add(show)
         EventDateTime.objects.create(event=sooner, datetime=timezone.now() + timedelta(days=3))
@@ -1373,22 +1385,11 @@ class PromotionBlockTests(TestCase):
         self.assertIn("https://tickets.example.com/preview", html)
         self.assertNotIn("/later", html)
 
-    def test_an_event_that_is_not_promoted_does_not_supply_the_button(self):
-        from backstage.models import Event, EventDateTime, TicketSite
-
-        show = self.production("Show", days=10, images=[("show-promo", "promotion", True)])
-        audition = Event.objects.create(
-            event_type="audition", ticket_site=TicketSite.objects.create(name="Odd", url="https://tickets.example.com/audition")
-        )
-        audition.productions.add(show)
-        EventDateTime.objects.create(event=audition, datetime=timezone.now() + timedelta(days=2))
-        self.assertNotIn("Buy Tickets", self.shown())
-
     def test_no_button_without_an_image_to_show(self):
         from backstage.models import Event, EventDateTime, TicketSite
 
-        production = Production.objects.create(title="No poster")
-        event = Event.objects.create(event_type="performance", publish="promoted", ticket_site=TicketSite.objects.create(name="T", url="https://tickets.example.com/x"))
+        production = Production.objects.create(title="No poster", published=True, promoted=True)
+        event = Event.objects.create(event_type="performance", ticket_site=TicketSite.objects.create(name="T", url="https://tickets.example.com/x"))
         event.productions.add(production)
         EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=4))
         self.assertEqual(self.shown().strip(), "")
@@ -1406,9 +1407,9 @@ class DiaryBlockTests(TestCase):
         cls.site = TicketSite.objects.create(name="Tickets", url="https://tickets.example.com/x")
 
         def make(title, event_type, days, publish="published", ticket=False):
-            production = Production.objects.create(title=title)
+            production = Production.objects.create(title=title, published=publish == "published")
             event = Event.objects.create(
-                event_type=event_type, publish=publish, venue=cls.venue, ticket_site=cls.site if ticket else None
+                event_type=event_type, venue=cls.venue, ticket_site=cls.site if ticket else None
             )
             event.productions.add(production)
             EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=days))
@@ -1508,7 +1509,7 @@ class DiaryBlockTests(TestCase):
         from backstage.models import Event
         from django.urls import reverse
 
-        event = Event.objects.filter(publish="not_published").first()
+        event = Production.objects.get(title="Hidden Stage").events.get()
         self.assertEqual(self.client.get(reverse("public-event", args=[event.pk])).status_code, 404)
 
     def test_recent_plays_have_no_ticket_button(self):
@@ -1521,7 +1522,7 @@ class DiaryBlockTests(TestCase):
     def test_with_nothing_to_show_the_block_is_empty(self):
         from backstage.models import Event
 
-        Event.objects.update(publish="not_published")
+        Production.objects.update(published=False)
         self.assertEqual(self.shown("upcoming_stage").strip(), "")
 
 
@@ -1785,9 +1786,9 @@ class PublicProductionTests(TestCase):
         )
 
         cls.site = TicketSite.objects.create(name="Tickets", url="https://tickets.example.com/p")
-        cls.production = Production.objects.create(title="The Play", strap_line="A strap")
+        cls.production = Production.objects.create(title="The Play", strap_line="A strap", published=True)
         cls.production.set_broadcast(timezone.now() - timedelta(days=30))  # a radio play's cast waits for a date
-        event = Event.objects.create(event_type="performance", publish="published", ticket_site=cls.site)
+        event = Event.objects.create(event_type="performance", ticket_site=cls.site)
         event.productions.add(cls.production)
         EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
         director = Role.objects.create(name="Director")
@@ -1842,7 +1843,7 @@ class PublicProductionTests(TestCase):
     def test_it_has_a_listen_button_when_there_are_no_tickets(self):
         from backstage.models import Event, EventDateTime
 
-        broadcast = Event.objects.create(event_type="broadcast", publish="published", listen_url="https://listen.example.com/p")
+        broadcast = Event.objects.create(event_type="broadcast", listen_url="https://listen.example.com/p")
         broadcast.productions.add(self.production)
         EventDateTime.objects.all().delete()
         html = self.client.get(self.url).content.decode()
@@ -1854,7 +1855,7 @@ class PublicProductionTests(TestCase):
 
         logo = Image.objects.create(description="Logo", image="images/venuelogo.png", image_type="logo")
         venue = Venue.objects.create(name="Brooklands", logo=logo)
-        broadcast = Event.objects.create(event_type="broadcast", publish="published", listen_url="https://listen.example.com/p", venue=venue)
+        broadcast = Event.objects.create(event_type="broadcast", listen_url="https://listen.example.com/p", venue=venue)
         broadcast.productions.add(self.production)
         EventDateTime.objects.create(event=broadcast, datetime=timezone.now() - timedelta(days=1))
         EventDateTime.objects.filter(event__ticket_site__isnull=False).delete()
@@ -1873,7 +1874,7 @@ class PublicProductionTests(TestCase):
         logo = Image.objects.create(description="Logo", image="images/logo.png", image_type="logo")
         venue = Venue.objects.create(name="Brooklands", logo=logo)
         broadcast = Event.objects.create(
-            event_type="broadcast", publish="published", listen_url="https://listen.example.com/p", venue=venue
+            event_type="broadcast", listen_url="https://listen.example.com/p", venue=venue
         )
         broadcast.productions.add(self.production)
         EventDateTime.objects.create(event=broadcast, datetime=timezone.now() - timedelta(days=1))
@@ -2012,7 +2013,7 @@ class PublicProductionTests(TestCase):
         def venue(name):
             return Venue.objects.create(name=name, logo=Image.objects.create(description=name, image=f"images/{name}.png", image_type="logo"))
 
-        past = Event.objects.create(event_type="performance", publish="published", venue=venue("Pastplace"))
+        past = Event.objects.create(event_type="performance", venue=venue("Pastplace"))
         past.productions.add(self.production)
         EventDateTime.objects.create(event=past, datetime=timezone.now() - timedelta(days=30))
         html = self.client.get(self.url).content.decode()
@@ -2023,8 +2024,8 @@ class PublicProductionTests(TestCase):
         html = self.client.get(self.url).content.decode()
         self.assertIn("images/Nextplace.png", html)
         self.assertNotIn("images/Pastplace.png", html)
-        Event.objects.update(publish="not_published")
-        self.assertNotIn("images/Nextplace.png", self.client.get(self.url).content.decode())
+        Production.objects.update(published=False)  # an unpublished production has no public page
+        self.assertEqual(self.client.get(self.url).status_code, 404)
 
 
 class CrewPageTests(TestCase):
@@ -2043,7 +2044,7 @@ class AuditionTypeBadgeTests(TestCase):
         from home.models import Block
 
         production = Production.objects.create(title="Try Out", type="stage")
-        event = Event.objects.create(event_type="audition", publish="published")
+        event = Event.objects.create(event_type="audition")
         event.productions.add(production)
         EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
         block = Block.objects.create(name="Auditions", block_type="auditions")
@@ -2075,13 +2076,13 @@ class SeoTests(TestCase):
         cls.actor.roles.add(Role.objects.get_or_create(name="Actor")[0])
         cls.nobody = Person.objects.create(first_name="No", last_name="Photo")  # an actor with no photo: no public page
         cls.nobody.roles.add(Role.objects.get(name="Actor"))
-        cls.stage = Production.objects.create(title="A Stage Play", type="stage", description="<p>A funny play, with \"quotes\" & more.</p>")
+        cls.stage = Production.objects.create(title="A Stage Play", type="stage", published=True, description="<p>A funny play, with \"quotes\" & more.</p>")
         ProductionImage.objects.create(production=cls.stage, image=cls.poster, is_default=True)
-        cls.radio = Production.objects.create(title="A Radio Play", type="radio", description="Listen to this.")
-        cls.published = Event.objects.create(event_type="performance", publish="published")
+        cls.radio = Production.objects.create(title="A Radio Play", type="radio", published=True, description="Listen to this.")
+        cls.published = Event.objects.create(event_type="performance")
         EventDateTime.objects.create(event=cls.published, datetime=timezone.now() + timedelta(days=10))
         cls.published.productions.add(cls.stage)
-        cls.hidden = Event.objects.create(event_type="performance", publish="not_published")
+        cls.hidden = Event.objects.create(event_type="performance")  # of no production: not public
         cls.home = WebPage.objects.create(title="Home", slug="home")
         cls.about = WebPage.objects.create(title="About us", slug="about")
         cls.draft = WebPage.objects.create(title="About us (copy)", slug="about-copy", copied_from=cls.about)
@@ -2305,7 +2306,8 @@ class SeoTests(TestCase):
 
         from backstage.models import Event, EventDateTime
 
-        over = Event.objects.create(event_type="performance", publish="published")
+        over = Event.objects.create(event_type="performance")
+        over.productions.add(self.stage)
         EventDateTime.objects.create(event=over, datetime=timezone.now() - timedelta(days=30))
         body = self.client.get("/sitemap.xml").content.decode()
 
@@ -2388,7 +2390,7 @@ class GalleryTests(TestCase):
         override = override_settings(MEDIA_ROOT=self.media.name)
         override.enable()
         self.addCleanup(override.disable)
-        self.production = Production.objects.create(title="The Play", type="stage")
+        self.production = Production.objects.create(title="The Play", type="stage", published=True)
 
     def make(self, name, size, kind="gallery", mode="RGB", description="", exif=None):
         """An image in the library with a real file of that size."""
@@ -2831,13 +2833,44 @@ class ProductionPageBlocksTests(TestCase):
         self.assertFalse(WebPage.objects.filter(slug__startswith="production-").exists())
 
 
+class UnpublishedProductionTests(TestCase):
+    """An unpublished production has no public page or listing, except that an upcoming audition is always listed."""
+
+    def setUp(self):
+        from backstage.models import Event, EventDateTime
+
+        self.draft = Production.objects.create(title="Draft Play", type="stage")
+        event = Event.objects.create(event_type="audition")
+        event.productions.add(self.draft)
+        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
+        self.event = event
+
+    def test_the_public_page_is_not_found_for_the_public_but_open_to_a_logged_in_user(self):
+        url = reverse("public-production", args=[self.draft.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(reverse("public-event", args=[self.event.pk])).status_code, 404)
+
+    def test_it_is_in_no_listing_or_the_sitemap_but_is_under_auditions(self):
+        self.assertNotIn(self.draft, self.client.get(reverse("stage-shows")).context["productions"])
+        self.assertNotIn(f"/productions/{self.draft.pk}/", self.client.get("/sitemap.xml").content.decode())
+        self.assertContains(self.client.get(reverse("auditions")), "Draft Play")
+        self.assertEqual(self.client.get(reverse("audition-detail", args=[self.draft.pk])).status_code, 200)
+
+    def test_publishing_it_puts_it_in_the_listing(self):
+        self.draft.published = True
+        self.draft.save()
+        self.assertIn(self.draft, self.client.get(reverse("stage-shows")).context["productions"])
+
+
 class StageShowsListTests(TestCase):
     def production(self, title, when=None, publish="published", kind="performance", type="stage"):
         from backstage.models import Event, EventDateTime
 
-        production = Production.objects.create(title=title, type=type)
+        production = Production.objects.create(title=title, type=type, published=publish == "published")
         if when:
-            event = Event.objects.create(event_type=kind, publish=publish)
+            event = Event.objects.create(event_type=kind)
             event.productions.add(production)
             EventDateTime.objects.create(event=event, datetime=when)
         return production
@@ -2859,7 +2892,7 @@ class StageShowsListTests(TestCase):
         self.production("Audition only", now + timedelta(days=5), kind="audition")
         self.production("Film", now + timedelta(days=5), type="film")
         self.assertEqual(self.coming_soon(), ["Soon", "Later"])
-        self.assertEqual(self.titles(), ["Past", "Audition only", "Hidden"])
+        self.assertEqual(self.titles(), ["Past", "Audition only"])  # Hidden is not published
         html = self.client.get(reverse("stage-shows")).content.decode()
         self.assertLess(html.index("Coming soon"), html.index("All about it."))
         self.assertLess(html.index("All about it."), html.index("Stage show archive"))
@@ -2893,9 +2926,9 @@ class StageShowsListTests(TestCase):
         self.production("Recent", now - timedelta(days=30))
         self.production("Soon", now + timedelta(days=60))
         self.production("Undated A")
-        self.production("Hidden date", now + timedelta(days=500), publish="not_published")  # not shown: no date
+        self.production("Hidden date", now + timedelta(days=500), publish="not_published")  # not published: not listed at all
         self.assertEqual(self.coming_soon(), ["Soon"])
-        self.assertEqual(self.titles(), ["Recent", "Old", "Hidden date", "Undated A"])
+        self.assertEqual(self.titles(), ["Recent", "Old", "Undated A"])  # Hidden date is not published
 
     def test_a_run_counts_from_its_first_date(self):
         from backstage.models import EventDateTime
@@ -2926,7 +2959,7 @@ class StageShowsListTests(TestCase):
         now = timezone.now()
         evening = ParentProduction.objects.create(title="Evening of plays", type="stage")
         for title in ("Play A", "Play B"):
-            Production.objects.create(title=title, type="stage", parent=evening)
+            Production.objects.create(title=title, type="stage", parent=evening, published=True)
         self.production("Alone", now)
         titles = self.titles()
         self.assertNotIn("Evening of plays", titles)
@@ -2952,8 +2985,8 @@ class StageShowsListTests(TestCase):
 
     def test_undated_films_come_after_dated_ones_newest_added_first(self):
         self.production("Dated", timezone.now(), type="film")
-        Production.objects.create(title="Undated first", type="film")
-        Production.objects.create(title="Undated second", type="film")
+        Production.objects.create(title="Undated first", type="film", published=True)
+        Production.objects.create(title="Undated second", type="film", published=True)
         response = self.client.get(reverse("films"))
         self.assertEqual([p.title for p in response.context["productions"]], ["Dated", "Undated second", "Undated first"])
         self.assertNotContains(response, "show_date")
