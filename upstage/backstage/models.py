@@ -184,8 +184,8 @@ class Venue(models.Model):
 
 class EventQuerySet(models.QuerySet):
     def published(self):
-        """The events the public site shows: Published or Promoted ones."""
-        return self.filter(publish__in=Event.SHOWN)
+        """The events the public site shows: those of at least one published production."""
+        return self.filter(Exists(Production.objects.filter(published=True, events=OuterRef("pk"))))
 
 
 class Event(models.Model):
@@ -198,20 +198,11 @@ class Event(models.Model):
         BROADCAST = "broadcast", "Broadcast"
         OTHER = "other", "Other"
 
-    class Publish(models.TextChoices):
-        NOT_PUBLISHED = "not_published", "Not published"
-        PUBLISHED = "published", "Published"
-        PROMOTED = "promoted", "Promoted"
-
-    # The Publish values the public site shows (Promoted only adds a badge in backstage).
-    SHOWN = [Publish.PUBLISHED, Publish.PROMOTED]
-
     objects = EventQuerySet.as_manager()
 
     event_type = models.CharField(
         max_length=20, choices=EventType.choices, default=EventType.PERFORMANCE
     )
-    publish = models.CharField(max_length=20, choices=Publish.choices, default=Publish.NOT_PUBLISHED)
     description = models.TextField(blank=True)
     venue = models.ForeignKey(Venue, null=True, blank=True, on_delete=models.SET_NULL)
     ticket_site = models.ForeignKey(
@@ -223,11 +214,6 @@ class Event(models.Model):
 
     def __str__(self):
         return self.get_event_type_display()
-
-    @property
-    def published(self):
-        """Whether the public site shows this event (it is Published or Promoted)."""
-        return self.publish in self.SHOWN
 
 
 class EventDateTime(models.Model):
@@ -274,14 +260,6 @@ class ProductionQuerySet(models.QuerySet):
             ),
         )
 
-    def published(self):
-        """The productions with a published event (see Production.published)."""
-        return self.filter(Exists(Event.objects.published().filter(productions=OuterRef("pk"))))
-
-    def unpublished(self):
-        """The productions with no published event."""
-        return self.filter(~Exists(Event.objects.published().filter(productions=OuterRef("pk"))))
-
 
 class Production(models.Model):
     class ProductionType(models.TextChoices):
@@ -304,6 +282,9 @@ class Production(models.Model):
     )
     # Only a stage play can be a musical (the box is shown when the type is Stage play; save() clears it otherwise).
     is_musical = models.BooleanField("Musical", default=False)
+    # Whether the public site shows the production, and whether it is promoted (the promotion block). Promoted needs Published.
+    published = models.BooleanField(default=False)
+    promoted = models.BooleanField(default=False)
     # Auditions, rehearsals, performances...; an event (e.g. an evening of plays) can include several productions.
     events = models.ManyToManyField(Event, blank=True, related_name="productions")
     # The parent production this one is part of (see ParentProduction), if any.
@@ -328,10 +309,15 @@ class Production(models.Model):
         return self.title
 
     def save(self, *args, **kwargs):
+        changed = set()
         if self.type != self.ProductionType.STAGE and self.is_musical:
             self.is_musical = False
-            if kwargs.get("update_fields") is not None:
-                kwargs["update_fields"] = {*kwargs["update_fields"], "is_musical"}
+            changed.add("is_musical")
+        if not self.published and self.promoted:  # a production that is not published cannot be promoted
+            self.promoted = False
+            changed.add("promoted")
+        if changed and kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = {*kwargs["update_fields"], *changed}
         super().save(*args, **kwargs)
 
     def clean(self):
@@ -342,12 +328,6 @@ class Production(models.Model):
             raise ValidationError({"parent": "A parent production cannot itself be part of another."})
         if self.parent.type != self.type:
             raise ValidationError({"parent": f"The parent is a {self.parent.get_type_display().lower()}, so this must be one too."})
-
-    @property
-    def published(self):
-        """Whether the production is published: it has at least one Published or Promoted event. For queries use
-        `Production.objects.published()` / `.unpublished()`."""
-        return self.events.published().exists()
 
     @property
     def is_parent(self):
@@ -375,9 +355,10 @@ class Production(models.Model):
             date.datetime = when
             date.save(update_fields=["datetime"])
             return
-        event = Event.objects.create(event_type=Event.EventType.BROADCAST, publish=Event.Publish.PUBLISHED)
+        event = Event.objects.create(event_type=Event.EventType.BROADCAST)
         EventDateTime.objects.create(event=event, datetime=when)
         self.events.add(event)
+        self._publish_new_broadcast()
 
     def event_type_counts(self):
         """[(type label, number of events)] for each type of event the production has, in the order of the types."""
@@ -395,14 +376,21 @@ class Production(models.Model):
             .first()
         )
         if event is None:
-            event = Event.objects.create(event_type=Event.EventType.BROADCAST, publish=Event.Publish.PUBLISHED)
+            event = Event.objects.create(event_type=Event.EventType.BROADCAST)
             self.events.add(event)
+            self._publish_new_broadcast()
         return event
+
+    def _publish_new_broadcast(self):
+        """A production that gets a Broadcast event made for it is published (as its event used to be)."""
+        if not self.published:
+            self.published = True
+            self.save(update_fields=["published"])
 
     def _listen_url(self, published_only):
         events = self.events.filter(event_type=Event.EventType.BROADCAST).exclude(listen_url="")
-        if published_only:
-            events = events.published()
+        if published_only and not self.published:
+            return ""
         event = events.annotate(first_date=Min("datetimes__datetime")).order_by(F("first_date").asc(nulls_last=True), "pk").first()
         return event.listen_url if event else ""
 
@@ -451,7 +439,7 @@ class Production(models.Model):
 
     @property
     def public_listen_url(self):
-        """As listen_url, but only from a published (or promoted) event: what the public pages offer."""
+        """As listen_url, but only if the production is published: what the public pages offer."""
         return self._listen_url(published_only=True)
 
     @property

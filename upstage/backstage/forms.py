@@ -122,11 +122,11 @@ class EventDetailsForm(forms.ModelForm):
         widget=forms.URLInput(attrs={"placeholder": "https://..."}),
         help_text="Where to buy tickets. Leave blank if there is no ticket website. Performances only.",
     )
-    field_order = ["event_type", "publish", "venue", "ticket_url", "listen_url", "description"]
+    field_order = ["event_type", "venue", "ticket_url", "listen_url", "description"]
 
     class Meta:
         model = models.Event
-        fields = ["event_type", "publish", "venue", "listen_url", "description"]
+        fields = ["event_type", "venue", "listen_url", "description"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
             "listen_url": forms.TextInput(attrs={"placeholder": "https://... or /media/sounds/..."}),
@@ -169,7 +169,7 @@ class EventForm(EventDetailsForm):
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
         help_text="More dates can be added on the Events tab.",
     )
-    field_order = ["event_type", "publish", "venue", "ticket_url", "listen_url", "first_datetime", "description"]
+    field_order = ["event_type", "venue", "ticket_url", "listen_url", "first_datetime", "description"]
 
     def save(self, commit=True):
         event = super().save(commit)

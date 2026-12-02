@@ -793,7 +793,7 @@ class VenueView(CRUDView):
 class EventView(CRUDView):
     model = models.Event
     form_class = forms.EventDetailsForm  # the ticket website is typed in, not chosen from a list
-    fields = ["event_type", "publish", "description", "venue", "ticket_site"]
+    fields = ["event_type", "description", "venue", "ticket_site"]
 
     def get_production(self):
         """When editing from a production's Events tab (?production=<pk>), that production: saving or cancelling goes back to it."""
@@ -892,7 +892,7 @@ class ProductionView(CRUDView):
             if production_type := self.get_type():
                 queryset = queryset.filter(type=production_type)
             if published := self.get_published():
-                queryset = queryset.published() if published == "published" else queryset.unpublished()
+                queryset = queryset.filter(published=published == "published")
             if search := self.get_search():
                 queryset = queryset.filter(title__icontains=search)
             queryset = queryset.order_by(*self.SORTS[self.get_sort()][1])
