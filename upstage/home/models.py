@@ -420,31 +420,28 @@ class Block(models.Model):
     @property
     def link_url(self):
         """Where clicking the image goes, for the types of block that link their image."""
-        if self.block_type in (self.BlockType.TEXT_IMAGE, self.BlockType.SPLIT, self.BlockType.PROMOTION):
+        if self.block_type in (self.BlockType.TEXT_IMAGE, self.BlockType.SPLIT):
             return self.url
         return ""
 
     @cached_property
-    def promotion(self):
-        """For a promotion block: (the promotion image of the production of the next promoted event, or None; where to buy tickets, or "")."""
+    def promotion_view(self):
+        """
+        For a promotion block: what the public page of the next promoted production shows (see home.views.production_view),
+        with the parts switched off on its Public view tab left out; None if no production is promoted.
+        """
         from .promotions import next_promotion
+        from .views import PUBLIC_VIEW_PARTS, production_view, public_view_queryset  # Imported here: the views import this module.
 
-        return next_promotion()
-
-    @property
-    def promotion_image(self):
-        return self.promotion[0]
-
-    @property
-    def ticket_url(self):
-        """For a promotion block: where to buy tickets for that event (empty if it has no ticket address)."""
-        return self.promotion[1]
+        promoted = next_promotion()
+        if promoted is None:
+            return None
+        production = public_view_queryset().get(pk=promoted.pk)
+        return production_view(production, {part: part not in production.public_hidden_parts for part in PUBLIC_VIEW_PARTS})
 
     @property
     def display_image(self):
         """The image to show: the block's own, or for a cast list, the production's default image."""
-        if self.block_type == self.BlockType.PROMOTION:
-            return self.promotion_image
         if self.image_id or self.block_type != self.BlockType.CAST or not self.production_id:
             return self.image
         default = self.production.default_image

@@ -1240,12 +1240,6 @@ class PromotionBlockTests(TestCase):
         self.production("One date", days=10, images=[("one-poster", "promotion", True)])
         self.assertIn("two-poster.jpg", self.shown())
 
-    def test_that_production_without_a_promotion_image_shows_nothing(self):
-        # It is the next production, so the block does not go on to a later one.
-        self.production("Next", days=5, images=[("next-headshot", "headshot", True), ("next-gallery", "gallery", False)])
-        self.production("After", days=50, images=[("after-poster", "promotion", True)])
-        self.assertEqual(self.shown().strip(), "")
-
     def test_no_upcoming_performance_shows_nothing_not_even_the_title(self):
         from home.models import Block
 
@@ -1253,31 +1247,54 @@ class PromotionBlockTests(TestCase):
         self.production("Over", days=-3, images=[("over-poster", "promotion", True)])
         self.assertEqual(self.shown(titled).strip(), "")
 
-    def test_only_a_promotion_image_is_used_the_default_one_if_it_is(self):
-        self.production("Show", days=5, images=[
-            ("show-gallery", "gallery", True), ("show-promo-a", "promotion", False), ("show-promo-b", "promotion", False),
-        ])
-        html = self.shown()
-        self.assertIn("show-promo-a.jpg", html)  # the first promotion image: the default is a gallery picture
-        self.assertNotIn("show-gallery", html)
-        self.assertNotIn("show-promo-b", html)
-
-    def test_a_default_promotion_image_is_preferred(self):
+    def test_the_default_image_is_the_one_shown(self):
         self.production("Show", days=5, images=[("promo-a", "promotion", False), ("promo-b", "promotion", True)])
-        self.assertIn("promo-b.jpg", self.shown())
+        html = self.shown()
+        self.assertIn("promo-b.jpg", html)
+        self.assertNotIn("promo-a.jpg", html)
 
-    def test_the_title_subtitle_size_and_link_are_used(self):
+    def test_the_block_title_and_subtitle_are_shown_above_the_production(self):
         from home.models import Block
 
-        block = Block.objects.create(
-            name="Big promo", block_type="promotion", title="Coming soon", subtitle="Book now", image_size="large", url="/page/tickets/"
-        )
+        block = Block.objects.create(name="Big promo", block_type="promotion", title="Coming soon", subtitle="Book now")
         self.production("Show", days=5, images=[("show-promo", "promotion", True)])
         html = self.shown(block)
         self.assertIn("Coming soon", html)
         self.assertIn("Book now", html)
-        self.assertIn("max-w-2xl", html)
-        self.assertIn('href="/page/tickets/"', html)
+        self.assertLess(html.index("Coming soon"), html.index("Show</h2>"))
+
+    def test_it_shows_what_the_public_page_shows(self):
+        from backstage.models import Cast, Person
+
+        show = self.production("Show", days=5, images=[("show-promo", "promotion", True)])
+        show.strap_line = "A strap"
+        show.description = "All about the show."
+        show.type = "stage"  # a radio play's cast waits for a broadcast date
+        show.save()
+        Cast.objects.create(production=show, character_name="Hamlet", actor=Person.objects.create(first_name="Ann", last_name="Actor"))
+        html = self.shown()
+        for text in ("Show</h2>", "A strap", "All about the show.", "Hamlet", "Ann Actor"):
+            self.assertIn(text, html)
+
+    def test_it_obeys_the_parts_switched_off_on_the_public_view_tab(self):
+        from backstage.models import Cast, Person
+        from home.models import Block
+
+        show = self.production("Show", days=5, images=[("show-promo", "promotion", True)])
+        show.strap_line = "A strap"
+        show.description = "All about the show."
+        show.public_hidden_parts = ["strap_line", "description", "cast", "title"]
+        show.type = "stage"
+        show.save()
+        Cast.objects.create(production=show, character_name="Hamlet", actor=Person.objects.create(first_name="Ann", last_name="Actor"))
+        html = self.shown()
+        for text in ("Show</h2>", "A strap", "All about the show.", "Hamlet"):
+            self.assertNotIn(text, html)
+        self.assertIn("show-promo.jpg", html)  # the image is not a part that can be switched off
+
+    def test_it_is_shown_even_if_the_production_has_no_image(self):
+        self.production("Bare", days=5)
+        self.assertIn("Bare</h2>", self.shown())
 
     def test_the_page_shows_it(self):
         from home.models import Block
@@ -1293,14 +1310,13 @@ class PromotionBlockTests(TestCase):
         form = BlockForm({"name": "Promo", "block_type": "promotion", "layout": "text_left", "image_size": "medium"})
         self.assertTrue(form.is_valid(), form.errors)
 
-    def test_the_form_offers_the_size_and_link_but_not_an_image_to_choose(self):
+    def test_the_form_has_no_image_size_link_or_image_to_choose(self):
         self.client.force_login(self.user)
         html = self.client.get(reverse("block-create", args=[self.page.pk])).content.decode()
         self.assertIn('<option value="promotion">Promotion</option>', html)
-        self.assertRegex(html, r'data-for="image text_image cast promotion"')
-        self.assertRegex(html, r'data-for="text_image split promotion"')
+        self.assertNotRegex(html, r'data-for="[^"]*promotion[^"]*">\s*<div class="card-body">\s*<h2 class="card-title">Image')
         self.assertRegex(html, r'(?s)<div data-for="image text_image cast hero_image split">.*?name="image"')
-        self.assertIn("promotion image of the next production marked Promoted", html)
+        self.assertIn("Shows the public page of the next production marked Promoted", html)
 
     def test_it_takes_few_queries(self):
         from django.db import connection
@@ -1309,7 +1325,7 @@ class PromotionBlockTests(TestCase):
         self.production("Show", days=5, images=[("show-promo", "promotion", True)])
         with CaptureQueriesContext(connection) as queries:
             self.shown()
-        self.assertLessEqual(len(queries), 3)  # the production, its image, and where to buy tickets
+        self.assertLessEqual(len(queries), 20)  # the public view's own queries, not one per part
 
     # ---- the Buy Tickets button
 
@@ -1329,37 +1345,6 @@ class PromotionBlockTests(TestCase):
         self.assertRegex(html, r'<a href="https://tickets.example.com/show" class="btn btn-primary btn-md[^"]*"[^>]*>Buy Tickets</a>')
         self.assertIn('target="_blank"', html)
         self.assertIn('rel="noopener noreferrer"', html)
-
-    def test_the_button_is_medium_sized_and_sits_on_the_image_centred_30px_from_its_bottom(self):
-        self.ticketed("Show", 5)
-        html = self.shown()
-        self.assertNotIn("btn-sm", html)
-        self.assertNotIn("btn-lg", html)
-        self.assertNotIn("btn-xs", html)
-        # Inside the box that holds the image (positioned, so the button is placed on it), after the picture itself.
-        self.assertRegex(html, r'(?s)<div id="promotion-image" class="relative [^"]*">.*<img .*Buy Tickets</a>\s*</div>')
-        self.assertIn("btn btn-primary btn-md absolute bottom-[30px] left-1/2 -translate-x-1/2", html)  # centred, 30px up
-        self.assertLess(html.index("<img"), html.index("Buy Tickets"))
-
-    def test_the_image_box_has_the_blocks_size_so_the_button_is_centred_on_the_image(self):
-        from home.models import Block
-
-        self.ticketed("Show", 5)
-        for size, expected in (("small", "max-w-xs"), ("medium", "max-w-md"), ("large", "max-w-2xl")):
-            block = Block.objects.create(name=f"Promo {size}", block_type="promotion", image_size=size)
-            self.assertRegex(self.shown(block), rf'<div id="promotion-image" class="relative mx-auto w-full {expected}"')
-        full = Block.objects.create(name="Promo full", block_type="promotion", image_size="full")
-        self.assertRegex(self.shown(full), r'<div id="promotion-image" class="relative mx-auto w-full "')
-
-    def test_a_linked_image_does_not_hold_the_button_in_its_link(self):
-        from home.models import Block
-
-        self.ticketed("Show", 5)
-        block = Block.objects.create(name="Linked promo", block_type="promotion", url="/page/about/")
-        html = self.shown(block)
-        link = html[html.index('<a href="/page/about/"'):html.index("</a>", html.index('<a href="/page/about/"'))]
-        self.assertIn("<img", link)
-        self.assertNotIn("Buy Tickets", link)  # no link inside a link
 
     def test_no_button_when_the_event_has_no_ticket_site(self):
         self.production("Show", days=5, images=[("show-promo", "promotion", True)])
@@ -1384,15 +1369,6 @@ class PromotionBlockTests(TestCase):
         html = self.shown()
         self.assertIn("https://tickets.example.com/preview", html)
         self.assertNotIn("/later", html)
-
-    def test_no_button_without_an_image_to_show(self):
-        from backstage.models import Event, EventDateTime, TicketSite
-
-        production = Production.objects.create(title="No poster", published=True, promoted=True)
-        event = Event.objects.create(event_type="performance", ticket_site=TicketSite.objects.create(name="T", url="https://tickets.example.com/x"))
-        event.productions.add(production)
-        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=4))
-        self.assertEqual(self.shown().strip(), "")
 
 
 class DiaryBlockTests(TestCase):

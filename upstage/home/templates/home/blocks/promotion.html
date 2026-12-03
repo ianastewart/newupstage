@@ -1,23 +1,15 @@
 {% comment %}
-A promotion block: the promotion image of the next promoted production (Published and Promoted switched on, with a performance
-date still to come or no performance at all), at the block's image size
-(and linking where the block's link says), under the block's title and subtitle if it has them. If that production's
-next event has a ticket address there is a Buy Tickets button, medium sized, on top of the image: centred, 30px up from its bottom edge.
-If the production has no promotion image, or no production is promoted and still to come, the block shows nothing at all, not
-even its title.
+A promotion block: the public view of the next promoted production (Published and Promoted switched on, with a performance date
+still to come or no performance at all): the same as its public page, so it obeys the parts switched off on the production's
+Public view tab. Under the block's title and subtitle if it has them. If no production is promoted the block shows nothing
+at all, not even its title.
 {% endcomment %}
-{% with image=block.display_image %}
-{% if image %}
+{% with view=block.promotion_view %}
+{% if view %}
 <section class="rounded-box {% if block.title or block.subtitle %}p-6 md:p-6{% else %}p-2{% endif %}" style="{{ block.background_css }}{% if block.text_colour %} color: {{ block.text_colour }};{% endif %}">
   {% include "home/blocks/_heading.html" %}
-  {# The image's own box (at the block's size) is what the button is placed on. #}
-  <div id="promotion-image" class="relative mx-auto w-full {% if block.image_size == 'small' %}max-w-xs{% elif block.image_size == 'large' %}max-w-2xl{% elif block.image_size == 'full' %}{% else %}max-w-md{% endif %}">
-    {% if block.link_url %}<a href="{{ block.link_url }}" class="block">{% endif %}
-    <img src="{{ image.image.url }}" alt="{{ image.description }}" loading="lazy" class="block h-auto w-full rounded-box" />
-    {% if block.link_url %}</a>{% endif %}
-    {% if block.ticket_url %}
-      <a href="{{ block.ticket_url }}" class="btn btn-primary btn-md absolute bottom-[30px] left-1/2 -translate-x-1/2 shadow-lg" target="_blank" rel="noopener noreferrer">Buy Tickets</a>
-    {% endif %}
+  <div id="promotion-view" class="mx-auto max-w-5xl">
+    {% include "home/_production_view.html" with embedded=True production=view.production page_blocks=view.page_blocks image=view.image gallery=view.gallery show=view.show awaiting_date=view.awaiting_date ticket_url=view.ticket_url listen_url=view.listen_url video_url=view.video_url venue=view.venue team=view.team cast=view.cast %}
   </div>
 </section>
 {% endif %}

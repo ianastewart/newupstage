@@ -43,14 +43,8 @@ def promotion_image(production):
 
 
 def next_promotion():
-    """
-    What the promotion block shows: (the promotion image, the address to buy tickets) of the first promoted production
-    (see promoted_productions), or (None, "") if there is none or it has no promotion image.
-    """
-    production = promoted_productions().first()
-    if production and (image := promotion_image(production)):
-        return image, production_ticket_url(production)
-    return None, ""
+    """The production the promotion block shows: the first of promoted_productions, or None if there is none."""
+    return promoted_productions().first()
 
 
 def production_ticket_url(production):
