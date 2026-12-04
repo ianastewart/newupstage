@@ -2840,6 +2840,67 @@ class UnpublishedProductionTests(TestCase):
         self.assertIn(self.draft, self.client.get(reverse("stage-shows")).context["productions"])
 
 
+class MovedPageTests(TestCase):
+    def test_it_is_public_shows_the_logo_and_message_and_goes_home_after_10_seconds(self):
+        from backstage.context_processors import NAVBAR_LOGO_DESCRIPTION
+
+        Image.objects.create(description=NAVBAR_LOGO_DESCRIPTION, image="images/logo.png", image_type="logo")
+        response = self.client.get("/redirect/")
+        for text in ("images/logo.png", "We have a new website and have moved to", 'href="https://upstagesurrey.co.uk/"', "Please update your bookmarks.",
+                     "You will be taken to our new site in 10 seconds.", 'content="10; url=/"'):
+            self.assertContains(response, text)
+
+
+class BackstageLinkTests(TestCase):
+    """The public navbar's Backstage link goes to the backstage version of the page being shown."""
+
+    def setUp(self):
+        self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
+
+    def assert_link(self, public, expected):
+        response = self.client.get(public)
+        self.assertEqual(response.context["backstage_url"], expected, public)
+        self.assertContains(response, f'href="{expected.replace("&", "&amp;")}"')
+
+    def test_each_page_has_its_backstage_version(self):
+        play = Production.objects.create(title="Play", type="stage", published=True)
+        productions = reverse("production-list")
+        self.assert_link(reverse("stage-shows"), f"{productions}?type=stage&published=published")
+        self.assert_link(reverse("films"), f"{productions}?type=film&published=published")
+        self.assert_link(reverse("radio-archive"), f"{productions}?type=radio&published=published")
+        self.assert_link(reverse("radio-archive") + "?q=drive", f"{productions}?type=radio&published=published&q=drive")
+        self.assert_link(reverse("public-production", args=[play.pk]), reverse("production-detail", args=[play.pk]))
+        self.assert_link(reverse("auditions"), reverse("backstage-auditions"))
+        self.assert_link(reverse("public-writers"), productions)
+
+
+class PublicLinkTests(TestCase):
+    """The logo of the backstage navbar goes to the public version of the page being shown."""
+
+    def setUp(self):
+        self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
+
+    def assert_link(self, backstage, expected):
+        response = self.client.get(backstage)
+        self.assertEqual((response.status_code, response.context and response.context["public_url"]), (200, expected), backstage)
+        self.assertContains(response, f'href="{expected}" aria-label="Home"')
+
+    def test_each_page_has_its_public_version(self):
+        play = Production.objects.create(title="Play", type="stage")
+        productions = reverse("production-list")
+        self.assert_link(f"{productions}?type=stage", reverse("stage-shows"))
+        self.assert_link(f"{productions}?type=film&published=published", reverse("films"))
+        self.assert_link(f"{productions}?type=radio&q=drive", reverse("radio-archive") + "?q=drive")
+        for name in ("production-detail", "production-update", "production-images", "production-events", "production-cast",
+                     "production-team", "production-public"):
+            self.assert_link(reverse(name, args=[play.pk]), reverse("public-production", args=[play.pk]))
+        blocks = self.client.get(reverse("production-blocks", args=[play.pk]))  # redirects to the page editor
+        self.assert_link(blocks.url, reverse("public-production", args=[play.pk]))
+        self.assert_link(reverse("backstage-auditions"), reverse("auditions"))
+        self.assert_link(productions, reverse("home"))
+        self.assert_link(reverse("actor-list"), reverse("home"))
+
+
 class StageShowsListTests(TestCase):
     def production(self, title, when=None, publish="published", kind="performance", type="stage"):
         from backstage.models import Event, EventDateTime
@@ -2878,7 +2939,7 @@ class StageShowsListTests(TestCase):
         headings = re.findall(r"<h1[^>]*>([^<]*)</h1>", html)
         self.assertEqual(headings, ["Coming soon"])
         # Both headings are centred, in the same size.
-        self.assertIn('<h1 class="mb-6 text-3xl font-bold text-center">', html)
+        self.assertIn('<h1 class="mb-6 text-center text-3xl font-bold">', html)
         self.assertIn('<h2 class="mb-6 text-center text-3xl font-bold">Stage show archive</h2>', html)
         self.assertEqual(html.count("Coming soon"), 1)
 

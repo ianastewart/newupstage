@@ -3,13 +3,13 @@
   <div class="navbar mx-auto h-[80px] max-w-6xl px-6">
     <div class="navbar-start">
     {% if navbar_logo %}
-      <a class="btn btn-ghost h-auto px-0 py-1" href="/" aria-label="Home">
+      <a class="btn btn-ghost h-auto px-0 py-1" href="{{ public_url }}" aria-label="Home">
         {# On a light theme the "Upstage big bw" image is shown instead (the script below switches them). #}
         <img src="{{ navbar_logo.image.url }}" alt="Upstage Surrey" class="h-14 w-auto" data-logo="default" />
         {% if navbar_logo_light %}<img src="{{ navbar_logo_light.image.url }}" alt="Upstage Surrey" class="hidden h-14 w-auto" data-logo="light" />{% endif %}
       </a>
     {% else %}
-      <a class="btn btn-ghost px-0 text-xl" href="/" aria-label="Home">🏠</a>
+      <a class="btn btn-ghost px-0 text-xl" href="{{ public_url }}" aria-label="Home">🏠</a>
     {% endif %}
     </div>
     {# Full links, centred, on wide screens; a menu on phones, where they would be wider than the screen. #}

@@ -1,0 +1,21 @@
+{# Says the site has moved, then takes the visitor to the home page. No navbar, and kept out of search engines. #}
+{% extends "public_base.html" %}
+
+{% block title %}We have moved · Upstage Surrey{% endblock %}
+
+{% block nav %}{% endblock %}
+
+{% block seo %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block head %}
+  <meta http-equiv="refresh" content="10; url={% url 'home' %}">
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex grow max-w-2xl flex-col items-center justify-center gap-6 p-6 text-center">
+  {% if navbar_logo %}<img src="{{ navbar_logo.image.url }}" alt="Upstage Surrey" class="h-auto w-full max-w-xs">{% endif %}
+  <h1 class="text-3xl font-bold">We have a new website and have moved to <a href="https://upstagesurrey.co.uk/" class="link link-primary">upstagesurrey.co.uk</a></h1>
+  <p class="text-lg">Please update your bookmarks.</p>
+  <p class="text-lg">You will be taken to our new site in 10 seconds.</p>
+</div>
+{% endblock %}

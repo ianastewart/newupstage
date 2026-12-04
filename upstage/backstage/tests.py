@@ -4307,7 +4307,18 @@ class ProductionMusicalTests(TestCase):
         Production.objects.create(title="Cats", type="stage", is_musical=True)
         Production.objects.create(title="Hamlet", type="stage")
         html = self.client.get(reverse("production-list") + "?type=stage").content.decode()
-        self.assertEqual(html.count('<span class="badge badge-sm badge-accent">Musical</span>'), 1)
+        self.assertEqual(html.count('data-icon="musical"'), 1)  # the musical-note icon, not a badge
+
+
+class ProductionPromotedIconTests(TestCase):
+    def test_a_promoted_production_has_the_megaphone_icon_in_the_list(self):
+        self.client.force_login(backstage_user(username="u", password="p", is_staff=True))
+        Production.objects.create(title="Star", published=True, promoted=True)
+        Production.objects.create(title="Live", published=True)
+        Production.objects.create(title="Draft")
+        html = self.client.get(reverse("production-list")).content.decode()
+        self.assertEqual(html.count('data-icon="promoted"'), 1)
+        self.assertEqual(html.count('data-icon="unpublished"'), 1)  # only the draft
 
 
 class ProductionLibraryFilterTests(TestCase):

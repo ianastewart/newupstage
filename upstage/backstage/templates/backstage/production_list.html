@@ -51,7 +51,8 @@
           <div class="card-body gap-1 p-3">
             <p class="truncate font-semibold">{{ production.title }}</p>
             <p class="text-xs">{% if production.event_at %}<span class="{% if production.upcoming %}badge badge-sm badge-accent font-semibold{% else %}opacity-70{% endif %}">{{ production.event_at|date:"j F Y" }}</span>{% else %}<span class="opacity-60">No date</span>{% endif %}</p>
-            <div class="mt-1 flex flex-wrap gap-1">
+            <div class="mt-1 flex items-end justify-between gap-1">
+            <div class="flex min-w-0 flex-wrap gap-1">
               {% if production.parent %}
                 <span class="badge badge-sm badge-outline truncate">Part of {{ production.parent }}</span>
               {% elif production.wraps_others %}
@@ -59,7 +60,13 @@
               {% else %}
                 <span class="badge badge-sm badge-secondary">{{ production.get_type_display }}</span>
               {% endif %}
-              {% if production.is_musical %}<span class="badge badge-sm badge-accent">Musical</span>{% endif %}
+            </div>
+            {# The status icons, bottom right of the card. #}
+            <div class="flex shrink-0 items-center gap-1">
+              {% if production.is_musical %}<svg class="inline-block shrink-0 align-middle" style="width:1.25rem;height:1.25rem;color:var(--color-accent)" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" role="img" aria-label="Musical" data-icon="musical"><title>Musical</title><path stroke-linecap="round" stroke-linejoin="round" d="m9 9 10.5-3m0 6.553v3.75a2.25 2.25 0 0 1-1.632 2.163l-1.32.377a1.803 1.803 0 1 1-.99-3.467l2.31-.66a2.25 2.25 0 0 0 1.632-2.163Zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 0 1-1.632 2.163l-1.32.377a1.803 1.803 0 0 1-.99-3.467l2.31-.66A2.25 2.25 0 0 0 9 15.553Z"/></svg>{% endif %}
+              {% if production.promoted %}<svg class="inline-block shrink-0 align-middle" style="width:1.25rem;height:1.25rem;color:var(--color-accent)" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" role="img" aria-label="Promoted" data-icon="promoted"><title>Promoted</title><path stroke-linecap="round" stroke-linejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535m0 0A23.74 23.74 0 0 0 18.795 3m.38 1.125a23.91 23.91 0 0 1 1.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 0 0 1.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 0 1 0 3.46"/></svg>{% endif %}
+              {% if not production.published %}<svg class="inline-block shrink-0 align-middle" style="width:1.25rem;height:1.25rem;color:var(--color-error)" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" role="img" aria-label="Not published" data-icon="unpublished"><title>Not published</title><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"/></svg>{% endif %}
+            </div>
             </div>
           </div>
         </a>

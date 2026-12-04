@@ -107,6 +107,8 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'backstage.context_processors.navbar_logo',
                 'backstage.context_processors.css_version',
+                'backstage.context_processors.backstage_link',
+                'backstage.context_processors.public_link',
                 'backstage.context_processors.themes',
                 'backstage.context_processors.colour_palette',
                 'backstage.context_processors.production_types',

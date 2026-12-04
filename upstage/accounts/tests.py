@@ -210,7 +210,8 @@ class BackstageGroupTests(TestCase):
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
 
     def test_the_backstage_link_is_only_for_the_group(self):
-        link = f'href="{self.backstage}"'
+        # From the Stage shows page the link goes to the same productions backstage.
+        link = f'href="{reverse("production-list")}?type=stage&amp;published=published"'
         self.client.force_login(CustomUser.objects.create_user("plain", "plain@example.com", PASSWORD))
         self.assertNotContains(self.client.get(reverse("stage-shows")), link)
         self.client.force_login(backstage_user("member", "member@example.com", PASSWORD))
@@ -352,7 +353,7 @@ class LoginPlaceTests(TestCase):
     def test_a_user_with_backstage_access_sees_backstage(self):
         self.client.force_login(backstage_user("member", "member@example.com", PASSWORD))
         end = self.navbar_end()
-        self.assertIn(f'href="{reverse("production-list")}"', end)
+        self.assertIn(f'href="{reverse("production-list")}', end)  # filtered to suit the page it is on
         self.assertNotIn("Log out", end)
 
     def test_the_footer_no_longer_has_it(self):

@@ -270,6 +270,12 @@ def upcoming_productions(pks):
 
 
 @login_not_required
+def moved(request):
+    """Says the site has moved, then shows the home page after 10 seconds (for people with old bookmarks)."""
+    return render(request, "home/moved.html")
+
+
+@login_not_required
 def stage_shows(request):
     return production_type_list(
         request, Production.ProductionType.STAGE, "Stage shows", "No stage shows to show yet.", dated=True,

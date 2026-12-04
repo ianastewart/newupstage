@@ -1,7 +1,9 @@
 import os
 
 from django.contrib.staticfiles import finders
+from django.urls import reverse
 from django.utils.functional import SimpleLazyObject
+from django.utils.http import urlencode
 
 from backstage.models import Image, Palette, Production, SiteSettings
 from backstage.themes import PUBLIC_PALETTE, THEMES, is_theme
@@ -30,6 +32,62 @@ def navbar_logo(request):
         return Image.objects.filter(description__iexact=NAVBAR_LOGO_LIGHT_DESCRIPTION).exclude(image="").order_by("-id").first()
 
     return {"navbar_logo": SimpleLazyObject(find_logo), "navbar_logo_light": SimpleLazyObject(find_light_logo)}
+
+
+# The public lists of one type of production, and the type each shows.
+PUBLIC_PRODUCTION_LISTS = {"stage-shows": "stage", "radio-archive": "radio", "films": "film"}
+
+
+def backstage_link(request):
+    """
+    `backstage_url`: where the public navbar's Backstage link goes: the backstage version of the public page being
+    shown (a production, the same type of published productions, or the auditions), else the list of productions.
+    """
+    match = request.resolver_match
+    name = match.url_name if match else None
+    if name in ("public-production", "audition-detail"):
+        return {"backstage_url": reverse("production-detail", args=[match.kwargs["pk"]])}
+    if name == "auditions":
+        return {"backstage_url": reverse("backstage-auditions")}
+    url = reverse("production-list")
+    if name in PUBLIC_PRODUCTION_LISTS:
+        query = {"type": PUBLIC_PRODUCTION_LISTS[name], "published": "published"}
+        if name == "radio-archive" and (search := request.GET.get("q", "").strip()):
+            query["q"] = search
+        url += "?" + urlencode(query)
+    return {"backstage_url": url}
+
+
+# The backstage pages about one production (their address has its pk).
+BACKSTAGE_PRODUCTION_PAGES = {
+    "production-detail", "production-update", "production-images", "production-public", "production-events",
+    "production-cast", "production-team",
+}
+
+
+def public_link(request):
+    """
+    `public_url`: where the logo of the backstage navbar goes: the public version of the backstage page being shown
+    (a production, the list of one type of production, or the auditions), else the home page. The reverse of backstage_link.
+    """
+    match = request.resolver_match
+    name = match.url_name if match else None
+    if name in BACKSTAGE_PRODUCTION_PAGES:
+        return {"public_url": reverse("public-production", args=[match.kwargs["pk"]])}
+    if name == "page-edit":  # the editor of a production's blocks (its Blocks tab), or of a page of its own
+        from home.models import WebPage  # Imported here: home's models import backstage's.
+
+        if page := WebPage.objects.filter(pk=match.kwargs["pk"], production__isnull=False).first():
+            return {"public_url": reverse("public-production", args=[page.production_id])}
+    if name == "backstage-auditions":
+        return {"public_url": reverse("auditions")}
+    lists = {production_type: url_name for url_name, production_type in PUBLIC_PRODUCTION_LISTS.items()}
+    if name == "production-list" and (url_name := lists.get(request.GET.get("type"))):
+        url = reverse(url_name)
+        if url_name == "radio-archive" and (search := request.GET.get("q", "").strip()):
+            url += "?" + urlencode({"q": search})
+        return {"public_url": url}
+    return {"public_url": reverse("home")}
 
 
 def css_version(request):

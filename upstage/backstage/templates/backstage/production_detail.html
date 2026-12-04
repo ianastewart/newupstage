@@ -41,20 +41,20 @@
           </dl>
         </div>
       </div>
-      {# Published is always available; Promoted only while Published is on (the server enforces it too). #}
-      <form method="POST" action="{% url 'production-publish' production.pk %}" class="mt-4 flex flex-wrap items-center gap-6">
-        {% csrf_token %}
-        <label class="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" name="published" class="toggle toggle-primary"{% if production.published %} checked{% endif %}
-                 onchange="if(!this.checked){this.form.elements.promoted.checked=false}this.form.elements.promoted.disabled=!this.checked;this.form.submit()" />
-          <span class="font-semibold">Published</span>
-        </label>
-        <label class="flex items-center gap-2 {% if production.published %}cursor-pointer{% else %}cursor-not-allowed opacity-40{% endif %}">
-          <input type="checkbox" name="promoted" class="checkbox checkbox-primary"{% if production.promoted %} checked{% endif %}{% if not production.published %} disabled{% endif %} onchange="this.form.submit()" />
-          <span class="font-semibold">Promoted</span>
-        </label>
-      </form>
-      <div class="card-actions mt-4 justify-end">
+      <div class="card-actions mt-4 items-center justify-end">
+        {# Published is always available; Promoted only while Published is on (the server enforces it too). #}
+        <form method="POST" action="{% url 'production-publish' production.pk %}" class="mr-auto flex flex-wrap items-center gap-6">
+          {% csrf_token %}
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" name="published" class="toggle toggle-primary"{% if production.published %} checked{% endif %}
+                   onchange="if(!this.checked){this.form.elements.promoted.checked=false}this.form.elements.promoted.disabled=!this.checked;this.form.submit()" />
+            <span class="font-semibold">Published</span>
+          </label>
+          <label class="flex items-center gap-2 {% if production.published %}cursor-pointer{% else %}cursor-not-allowed opacity-40{% endif %}">
+            <input type="checkbox" name="promoted" class="toggle toggle-primary"{% if production.promoted %} checked{% endif %}{% if not production.published %} disabled{% endif %} onchange="this.form.submit()" />
+            <span class="font-semibold">Promoted</span>
+          </label>
+        </form>
         <a href="{% url 'production-delete' production.pk %}" class="btn btn-ghost text-error">Delete</a>
         <a href="{% url 'production-update' production.pk %}" class="btn btn-primary">Edit</a>
       </div>

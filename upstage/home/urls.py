@@ -6,6 +6,7 @@ from . import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("redirect/", views.moved, name="moved"),
     path("page/<slug:slug>/", views.webpage, name="webpage"),
     path("auditions/", views.auditions, name="auditions"),
     path("auditions/<int:pk>/", views.audition_detail, name="audition-detail"),

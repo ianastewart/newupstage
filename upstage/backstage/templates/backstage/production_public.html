@@ -41,12 +41,6 @@
     </div>
   </form>
 
-  <div class="mb-8">
-    <h2 class="mb-2 text-lg font-semibold">Blocks</h2>
-    <p class="mb-3 text-sm opacity-70">Add text, images and other blocks to the public page. They show after the cast and team, in the order you give them.</p>
-    <a href="{% url 'production-blocks' production.pk %}" class="btn btn-primary btn-sm">Edit blocks</a>
-  </div>
-
   {# Opens the public page with these parts in its address; nothing is saved. #}
   <form id="public-form" method="get" action="{% url 'public-production' production.pk %}" target="_blank" class="space-y-6">
     <input type="hidden" name="custom" value="1" />
@@ -70,6 +64,12 @@
     </div>
     <p class="text-sm opacity-70">View public page previews the ticked parts without saving them. Save choices makes the public page show just those.</p>
   </form>
+
+  <div class="mt-8">
+    <h2 class="mb-2 text-lg font-semibold">Blocks</h2>
+    <p class="mb-3 text-sm opacity-70">Add text, images and other blocks to the public page. They show after the cast and team, in the order you give them.</p>
+    <a href="{% url 'production-blocks' production.pk %}" class="btn btn-primary btn-sm">Edit blocks</a>
+  </div>
 </div>
 
 <dialog id="public-modal" class="modal">
