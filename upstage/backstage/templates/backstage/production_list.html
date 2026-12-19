@@ -56,9 +56,9 @@
               {% if production.parent %}
                 <span class="badge badge-sm badge-outline truncate">Part of {{ production.parent }}</span>
               {% elif production.wraps_others %}
-                <span class="badge badge-sm badge-secondary">{{ production.get_type_display }} parent</span>
+                <span class="badge badge-sm badge-secondary">{{ production.type_badge }} parent</span>
               {% else %}
-                <span class="badge badge-sm badge-secondary">{{ production.get_type_display }}</span>
+                <span class="badge badge-sm badge-secondary">{{ production.type_badge }}</span>
               {% endif %}
             </div>
             {# The status icons, bottom right of the card. #}

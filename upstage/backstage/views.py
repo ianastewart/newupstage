@@ -88,12 +88,27 @@ def production_events(request, pk):
     """
     production = get_object_or_404(models.Production, pk=pk)
     event_form = forms.EventForm()
+    kinds = models.Event.EventType
+    # The events that can be shared with this production: auditions, and performances and broadcasts, of other productions that have
+    # a date still to come, and are not already one of its events.
+    shareable = (
+        models.Event.objects.filter(event_type__in=[kinds.AUDITION, kinds.PERFORMANCE, kinds.BROADCAST], datetimes__datetime__gte=timezone.now())
+        .exclude(productions=production)
+        .annotate(next_datetime=Min("datetimes__datetime", filter=Q(datetimes__datetime__gte=timezone.now())))
+        .prefetch_related("productions")
+        .order_by("next_datetime", "pk")
+    )
 
     if request.method == "POST":
         action = request.POST.get("action")
         event_id = request.POST.get("event", "")
         # Only events linked to this production can be changed from its tab.
         linked_event = production.events.filter(pk=event_id).first() if event_id.isdigit() else None
+        if action == "link":
+            event = shareable.filter(pk=event_id).first() if event_id.isdigit() else None
+            if event:
+                production.events.add(event)
+            return redirect("production-events", pk=production.pk)
         if action == "create":
             event_form = forms.EventForm(request.POST)
             if event_form.is_valid():
@@ -120,9 +135,18 @@ def production_events(request, pk):
         .annotate(first_datetime=Min("datetimes__datetime"))
         .order_by(F("first_datetime").asc(nulls_last=True), "event_type", "pk")
     )
+    now = timezone.now()
+    existing = [
+        (kind.value, kind.label.lower(), [
+            (event, [when for when in event.datetimes.all() if when.datetime >= now])
+            for event in shareable.prefetch_related("datetimes") if event.event_type in group
+        ])
+        for kind, group in ((kinds.AUDITION, [kinds.AUDITION]), (kinds.PERFORMANCE, [kinds.PERFORMANCE, kinds.BROADCAST]))
+    ]
     return render(request, "backstage/production_events.html", {
         "production": production,
         "events": events,
+        "existing": existing,
         "event_form": event_form,
         "show_create": event_form.is_bound,  # reopen the New event dialog when the form has errors
     })
@@ -308,12 +332,20 @@ class ImageView(CRUDView):
         if data is None and self.role == Role.CREATE:
             initial = kwargs.setdefault("initial", {})
             # The uploader can start on a type of image: /image/new/?type=headshot.
-            if image_type := self.get_image_type():
-                initial["image_type"] = image_type
+            # Otherwise no type is chosen to start with ("Select image type").
+            initial["image_type"] = self.get_image_type() or ""
             # Started from a person's form (?for_person=new or <pk>, with ?name=...): the description starts as their name.
             if self.get_upload_person_target() and (name := self.request.GET.get("name", "").strip()):
                 initial["description"] = name[:255]
-        return super().get_form(data, files, **kwargs)
+        form = super().get_form(data, files, **kwargs)
+        if self.role == Role.CREATE:
+            # The type of a new image in the library has to be a deliberate choice: leaving "Select image type" is an error.
+            form.fields["image_type"].choices = [("", "Select image type")] + [
+                choice for choice in form.fields["image_type"].choices if choice[0] != ""
+            ]
+            form.fields["image_type"].required = True
+            form.fields["image_type"].error_messages["required"] = "Select an image type."
+        return form
 
     def get_upload_wizard_person(self):
         """When uploading as step 2 of the new actor / writer wizard (?wizard=1 or writer, with ?for_person=<pk>), that person."""

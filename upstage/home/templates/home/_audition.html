@@ -61,10 +61,57 @@
               {# On the backstage auditions page: Edit goes to the production's detail page. #}
               <a href="{% url 'production-detail' production.pk %}" class="btn btn-primary">Edit</a>
             {% else %}
-              {# Opens the visitor's email program with the message ready to send. #}
-              {% with subject="Audition - "|add:production.title body="I am interested in auditioning for a part in this production" %}
-                <a href="mailto:info@upstagesurrey.co.uk?subject={{ subject|urlencode:'' }}&body={{ body|urlencode:'' }}" class="btn btn-primary">Register your interest</a>
-              {% endwith %}
+              <button type="button" class="btn btn-primary" onclick="document.getElementById('interest-{{ production.pk }}').showModal()">Register your interest</button>
+              <dialog id="interest-{{ production.pk }}" class="modal">
+                <div class="modal-box text-left" data-interest-box>
+                  <h3 class="text-lg font-bold">Register your interest in {{ production.title }}</h3>
+                  <div data-interest-errors></div>
+                  <div data-interest-content>
+                  <form method="post" action="{% url 'audition-interest' production.pk %}" class="mt-4 space-y-3" data-interest-form>
+                    {% csrf_token %}
+                    {# A trap for bots: hidden from people. #}
+                    <div class="absolute -left-[9999px]" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off" /></div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <label class="block">
+                        <span class="mb-1 block font-semibold">First name</span>
+                        <input type="text" name="first_name" autocomplete="given-name" class="input w-full" required />
+                      </label>
+                      <label class="block">
+                        <span class="mb-1 block font-semibold">Last name</span>
+                        <input type="text" name="last_name" autocomplete="family-name" class="input w-full" required />
+                      </label>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <label class="block">
+                        <span class="mb-1 block font-semibold">Email</span>
+                        <input type="email" name="email" autocomplete="email" class="input w-full" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email address such as name@example.com" required />
+                      </label>
+                      <label class="block">
+                        <span class="mb-1 block font-semibold">Mobile</span>
+                        <input type="tel" name="mobile" autocomplete="tel" inputmode="numeric" class="input w-full" pattern="[0-9 ]*" title="Numbers and spaces only" oninput="this.value = this.value.replace(/[^0-9 ]/g, '')" />
+                      </label>
+                    </div>
+                    {% if view.characters %}
+                      <fieldset>
+                        <legend class="mb-2">Click all roles you are interested in</legend>
+                        {% for character in view.characters %}
+                          {% if character.character_name %}
+                            <label class="flex cursor-pointer items-center gap-2 py-1">
+                              <input type="checkbox" name="role" value="{{ character.pk }}" class="checkbox checkbox-primary checkbox-sm" />
+                              {{ character.character_name }}
+                            </label>
+                          {% endif %}
+                        {% endfor %}
+                      </fieldset>
+                    {% endif %}
+                    <div class="modal-action">
+                      <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>
+                      <button type="submit" class="btn btn-primary">Submit</button>
+                    </div>
+                  </form>
+                  </div>
+                </div>
+              </dialog>
             {% endif %}
           </div>
         </div>

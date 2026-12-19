@@ -10,18 +10,31 @@
     {% if image %}
       <img src="{{ image.image.url }}" alt="{{ image.description|default:production.title }}" fetchpriority="high" class="{% if bare %}mx-auto max-h-[75vh] w-auto max-w-full{% else %}block h-auto w-full{% endif %} rounded-box" />
     {% endif %}
-    {# The button (or the archive message) centred under the image, with the venue logo beside it. #}
+    {# A sound file plays in the player straight under the image. #}
+    {% if listen_url and not ticket_url %}
+      {% if '.mp3' in listen_url or '.m4a' in listen_url or '.wav' in listen_url or '.ogg' in listen_url %}
+        <audio id="listen-player-{{ production.pk }}" controls preload="none" src="{{ listen_url }}" aria-label="Listen to {{ production.title }}"
+          onplay="document.querySelectorAll('audio').forEach(function (a) { if (a !== this) a.pause(); }, this)" class="mt-3 w-full"></audio>
+      {% endif %}
+    {% endif %}
+    {# The button (or the archive message) centred under the image, then the broadcast date, with the venue logo beside them. #}
     <div class="mt-4 flex flex-wrap items-center justify-center gap-4 text-center">
       {% if ticket_url %}
         <a href="{{ ticket_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Buy Tickets</a>
       {% elif listen_url %}
-        <a href="{{ listen_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Listen now</a>
+        {# A sound file has the player above and no button; any other address (a web page) is still a link. #}
+        {% if '.mp3' not in listen_url and '.m4a' not in listen_url and '.wav' not in listen_url and '.ogg' not in listen_url %}
+          <a href="{{ listen_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Listen now</a>
+        {% endif %}
       {% elif production.awaiting_archive %}
         <p class="italic text-primary">Not yet in the Brooklands Radio archive. Please try later.</p>
       {% endif %}
       {% if video_url %}
         <a href="{{ video_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Watch now</a>
       {% endif %}
+      {% with broadcast=production.broadcast_datetime %}
+        {% if broadcast %}<p class="font-semibold">Broadcast on {{ broadcast|date:"l j F Y" }}</p>{% endif %}
+      {% endwith %}
       {% if show.venue_logo and venue.logo.image %}<img src="{{ venue.logo.image.url }}" alt="{{ venue.name }}" loading="lazy" class="h-auto max-h-[72px] w-auto max-w-full" />{% endif %}
     </div>
   </div>

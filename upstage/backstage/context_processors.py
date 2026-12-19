@@ -41,12 +41,14 @@ PUBLIC_PRODUCTION_LISTS = {"stage-shows": "stage", "radio-archive": "radio", "fi
 def backstage_link(request):
     """
     `backstage_url`: where the public navbar's Backstage link goes: the backstage version of the public page being
-    shown (a production, the same type of published productions, or the auditions), else the list of productions.
+    shown (a production, an actor or team member, the same type of published productions, or the auditions), else the list of productions.
     """
     match = request.resolver_match
     name = match.url_name if match else None
     if name in ("public-production", "audition-detail"):
         return {"backstage_url": reverse("production-detail", args=[match.kwargs["pk"]])}
+    if name in ("public-actor", "public-team-member"):  # a person's page: their backstage page
+        return {"backstage_url": reverse("person-detail", args=[match.kwargs["pk"]])}
     if name == "auditions":
         return {"backstage_url": reverse("backstage-auditions")}
     url = reverse("production-list")

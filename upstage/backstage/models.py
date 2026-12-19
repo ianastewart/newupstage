@@ -9,6 +9,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 from django.utils.html import strip_tags
 from django.db.models import Case, Exists, F, Min, OuterRef, Q, Value, When
+from django.db.models.functions import Lower
 from django_enum import EnumField
 
 from backstage.fields import HeadshotImageField
@@ -270,7 +271,7 @@ class Production(models.Model):
 
     # What the backstage menu and the list of productions call each type, in the plural.
     TYPE_TITLES = {
-        "radio": "Radio plays", "stage": "Stage plays", "film": "Films",
+        "radio": "Radio plays", "stage": "Stage shows", "film": "Films",
         "other": "Other productions",
     }
 
@@ -303,10 +304,31 @@ class Production(models.Model):
     # The parts of the public page that are switched off (see home.views.PUBLIC_VIEW_PARTS); none: all are shown.
     public_hidden_parts = models.JSONField(default=list, blank=True)
 
+    # People who might be cast: they have registered an interest in parts (see PotentialCast).
+    potential_cast = models.ManyToManyField("Person", through="PotentialCast", blank=True, related_name="potential_productions")
+
     objects = ProductionQuerySet.as_manager()
 
     def __str__(self):
         return self.title
+
+    def potential_cast_list(self):
+        """The potential cast entries (each a person and the characters they are interested in), by first name."""
+        return self.potential_cast_entries.select_related("person__image").order_by(
+            Lower("person__first_name"), Lower("person__last_name"), "pk"
+        )
+
+    @property
+    def type_list_title(self):
+        """What the list of productions of this type is called."""
+        return self.TYPE_TITLES.get(self.type, "Productions")
+
+    @property
+    def type_badge(self):
+        """What the type badge says: a stage play is a "Stage show", or "Musical" when marked as one."""
+        if self.type == self.ProductionType.STAGE:
+            return "Musical" if self.is_musical else "Stage show"
+        return self.get_type_display()
 
     def save(self, *args, **kwargs):
         changed = set()
@@ -504,6 +526,22 @@ class Cast(models.Model):
 
     def __str__(self):
         return f"{self.character_name} in {self.production}" if self.character_name else f"{self.actor} in {self.production}"
+
+
+class PotentialCast(models.Model):
+    """A person who is a potential cast member of a production, with the characters they are interested in."""
+
+    production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="potential_cast_entries")
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="potential_cast_entries")
+    # The names of the characters, separated by commas.
+    characters = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name_plural = "potential cast"
+        constraints = [models.UniqueConstraint(fields=["production", "person"], name="unique_potential_cast")]
+
+    def __str__(self):
+        return f"{self.person} for {self.production}"
 
 
 class Role(models.Model):

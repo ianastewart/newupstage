@@ -86,8 +86,15 @@ class CastForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Alphabetical by first name, as the names are shown.
-        self.fields["actor"].queryset = models.Person.objects.order_by(Lower("first_name"), Lower("last_name"))
+        # People with the Actor role, alphabetical by first name (as the names are shown). Whoever already has the
+        # part stays even without that role, so editing it does not drop them.
+        allowed = Q(pk__in=models.Person.objects.filter(roles__name="Actor").values("pk"))
+        if self.instance.actor_id:
+            allowed |= Q(pk=self.instance.actor_id)
+        self.fields["actor"].queryset = models.Person.objects.filter(allowed).order_by(
+            Lower("first_name"), Lower("last_name")
+        )
+        self.fields["actor"].empty_label = "-- Not cast --"
 
 
 class ProductionTeamForm(forms.ModelForm):

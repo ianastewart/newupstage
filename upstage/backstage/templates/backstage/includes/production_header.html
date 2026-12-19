@@ -1,5 +1,6 @@
 <div class="mb-4">
-  <a href="{% url 'production-list' %}" class="btn btn-ghost btn-sm">← Productions</a>
+  {# Back to the list of this production's type. #}
+  <a href="{% url 'production-list' %}?type={{ production.type }}" class="btn btn-ghost btn-sm">← {{ production.type_list_title }}</a>
 </div>
 <h1 class="mb-4 text-3xl font-bold">{{ production }}</h1>
 <div role="tablist" class="tabs tabs-border mb-6">

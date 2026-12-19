@@ -10,6 +10,7 @@ urlpatterns = [
     path("page/<slug:slug>/", views.webpage, name="webpage"),
     path("auditions/", views.auditions, name="auditions"),
     path("auditions/<int:pk>/", views.audition_detail, name="audition-detail"),
+    path("auditions/<int:pk>/interest/", views.audition_interest, name="audition-interest"),
     path("productions/<int:pk>/", views.public_production, name="public-production"),
     path("events/<int:pk>/", views.event_detail, name="public-event"),
     path("radio-archive/", views.radio_archive, name="radio-archive"),

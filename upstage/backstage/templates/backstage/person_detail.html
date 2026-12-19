@@ -45,7 +45,7 @@
           <h2 class="mb-2 font-semibold">{{ heading }}</h2>
           <div class="flex flex-wrap gap-2">
             {% for production in productions %}
-              <a href="{% url 'production-detail' production.pk %}" class="badge badge-secondary badge-outline h-auto py-1 hover:bg-secondary hover:text-secondary-content">{{ production.title }}</a>
+              <a href="{% url 'production-detail' production.pk %}" class="badge badge-secondary h-auto py-1 hover:underline">{{ production.title }}</a>
             {% endfor %}
           </div>
         </div>
@@ -56,8 +56,8 @@
           <h2 class="mb-2 font-semibold">Cast in</h2>
           <div class="flex flex-wrap gap-2">
             {% for production, characters in cast_in %}
-              <a href="{% url 'production-detail' production.pk %}" class="badge badge-secondary badge-outline h-auto py-1 hover:bg-secondary hover:text-secondary-content" title="{{ characters|join:', ' }} in {{ production.title }}">
-                {{ production.title }} <span class="opacity-70">· {{ characters|join:", " }}</span>
+              <a href="{% url 'production-detail' production.pk %}" class="badge badge-secondary h-auto py-1 hover:underline" title="{{ characters|join:', ' }} in {{ production.title }}">
+                {{ production.title }} <span class="font-normal">· {{ characters|join:", " }}</span>
               </a>
             {% endfor %}
           </div>

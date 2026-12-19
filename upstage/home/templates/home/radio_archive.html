@@ -4,19 +4,32 @@
 
 {% block content %}
 <div class="mx-auto max-w-6xl p-6">
-  <h1 class="mb-6 text-center text-3xl font-bold">Radio archive</h1>
+  <h1 class="mb-6 text-center text-3xl font-bold">Radio plays</h1>
 
-  <form method="get" role="search" class="mb-6 flex gap-2">
-    <input type="search" name="q" value="{{ query }}" placeholder="Search by title, writer or cast" aria-label="Search the radio archive" class="input input-bordered w-full max-w-md" />
-    <button type="submit" class="btn btn-primary">Search</button>
-    {% if query %}<a href="{% url 'radio-archive' %}" class="btn btn-ghost">Clear</a>{% endif %}
-  </form>
+  {# The search box shares a line with the first heading below the title (they wrap on a narrow screen). #}
+  {% if coming_soon %}
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <h2 class="text-3xl font-bold">Coming soon</h2>
+      {% include "home/_radio_search.html" %}
+    </div>
+    <ul class="mb-10 space-y-4">
+      {% for production in coming_soon %}
+        {% include "home/_diary_card.html" %}
+      {% endfor %}
+    </ul>
+    <h2 class="mb-6 text-3xl font-bold">Radio archive</h2>
+  {% else %}
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <h2 class="text-3xl font-bold">Radio archive</h2>
+      {% include "home/_radio_search.html" %}
+    </div>
+  {% endif %}
 
-  {% if not plays %}
+  {% if not plays and not coming_soon %}
     <div class="rounded-box bg-base-200 p-12 text-center">
       <p>{% if query %}No radio plays match "{{ query }}".{% else %}No radio plays to show yet.{% endif %}</p>
     </div>
-  {% else %}
+  {% elif plays %}
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {% for play in plays %}
         <a href="{% url 'public-production' play.pk %}" class="card bg-base-200 shadow-sm transition hover:shadow-md">
@@ -27,7 +40,8 @@
               {% endif %}
             {% endwith %}
           </figure>
-          <div class="card-body p-3">
+          <div class="card-body gap-1 p-3">
+            {% if play.broadcast_at %}<p class="text-center text-sm opacity-70">{{ play.broadcast_at|date:"F Y" }}</p>{% endif %}
             <p class="text-center font-semibold">{{ play.title }}</p>
           </div>
         </a>

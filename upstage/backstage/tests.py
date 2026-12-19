@@ -574,11 +574,31 @@ class HeadshotUploadTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.selected_type(response), ["headshot"])
 
-    def test_the_uploader_starts_on_the_default_type_otherwise(self):
-        self.assertEqual(self.selected_type(self.client.get(reverse("image-create"))), ["production"])
+    def test_the_uploader_starts_on_select_image_type_otherwise(self):
+        response = self.client.get(reverse("image-create"))
+        self.assertEqual(self.selected_type(response), [])
+        self.assertEqual(response.context["form"].fields["image_type"].choices[0], ("", "Select image type"))
 
     def test_an_unknown_type_is_ignored(self):
-        self.assertEqual(self.selected_type(self.client.get(reverse("image-create") + "?type=nonsense")), ["production"])
+        self.assertEqual(self.selected_type(self.client.get(reverse("image-create") + "?type=nonsense")), [])
+
+    def test_the_uploader_needs_a_type_to_be_selected(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from io import BytesIO
+        from PIL import Image as PILImage
+        from backstage.models import Image
+        import tempfile
+        from django.test import override_settings
+
+        buffer = BytesIO()
+        PILImage.new("RGB", (4, 4), "white").save(buffer, "PNG")
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            response = self.client.post(reverse("image-create"), {
+                "image": SimpleUploadedFile("a.png", buffer.getvalue(), content_type="image/png"), "image_type": "",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Select an image type.")
+        self.assertEqual(Image.objects.count(), 0)
 
     def test_the_type_can_still_be_changed_when_uploading(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -3105,6 +3125,53 @@ class EventWithoutTitleTests(TestCase):
         html = self.client.get(self.tab).content.decode()
         self.assertNotIn("also an event of other productions", html)
 
+    def make_event(self, production, kind, when):
+        from backstage.models import Event, EventDateTime
+
+        event = Event.objects.create(event_type=kind)
+        EventDateTime.objects.create(event=event, datetime=when)
+        event.productions.add(production)
+        return event
+
+    def test_existing_events_of_other_productions_with_future_dates_can_be_added(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        future = self.make_event(self.other, "audition", timezone.now() + timedelta(days=5))
+        past = self.make_event(self.other, "audition", timezone.now() - timedelta(days=5))
+        show = self.make_event(self.other, "performance", timezone.now() + timedelta(days=9))
+        rehearsal = self.make_event(self.other, "rehearsal", timezone.now() + timedelta(days=9))
+        html = self.client.get(self.tab).content.decode()
+        self.assertIn("Add existing audition", html)
+        self.assertIn("Add existing performance", html)
+        for event, listed in ((future, True), (past, False), (show, True), (rehearsal, False)):
+            self.assertEqual(f'name="event" value="{event.pk}"' in html, listed, event.event_type)
+        self.client.post(self.tab, {"action": "link", "event": future.pk})
+        self.assertIn(self.production, future.productions.all())
+        self.assertIn(self.other, future.productions.all())  # shared, not moved
+        self.assertNotIn(f'<input type="hidden" name="action" value="link" />\n        <input type="hidden" name="event" value="{future.pk}"', self.client.get(self.tab).content.decode())
+
+    def test_broadcasts_are_offered_with_the_performances(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        broadcast = self.make_event(self.other, "broadcast", timezone.now() + timedelta(days=9))
+        html = self.client.get(self.tab).content.decode()
+        self.assertIn(f'name="event" value="{broadcast.pk}"', html)
+        self.client.post(self.tab, {"action": "link", "event": broadcast.pk})
+        self.assertIn(self.production, broadcast.productions.all())
+
+    def test_an_event_with_no_future_date_cannot_be_added_by_posting(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        past = self.make_event(self.other, "performance", timezone.now() - timedelta(days=5))
+        self.client.post(self.tab, {"action": "link", "event": past.pk})
+        self.assertNotIn(self.production, past.productions.all())
+
     def test_the_other_actions_still_work(self):
         from datetime import datetime
 
@@ -3958,10 +4025,10 @@ class ProductionListEventDateTests(TestCase):
         Production.objects.create(title="Child", type="stage", parent=evening)
         Production.objects.create(title="Alone", type="stage")
         html = self.client.get(reverse("production-list")).content.decode()
-        self.assertEqual(html.count("Stage play parent"), 1)
+        self.assertEqual(html.count("Stage show parent"), 1)
         self.assertEqual(html.count("Part of Evening"), 1)
         # The parent and the single play have a type badge; the child has only its "Part of" one.
-        self.assertEqual(html.count(">Stage play</span>"), 1)
+        self.assertEqual(html.count(">Stage show</span>"), 1)
 
 
 class PublicColourTypedTests(TestCase):
@@ -4018,8 +4085,11 @@ class CastFormActorOrderTests(TestCase):
     def test_the_actors_are_listed_by_first_name(self):
         from backstage.forms import CastForm
 
+        from backstage.models import Role
+
+        actor = Role.objects.get_or_create(name="Actor")[0]
         for first, last in (("Zoe", "Adams"), ("adam", "Zimmer"), ("Bea", "Young"), ("Adam", "Brown")):
-            Person.objects.create(first_name=first, last_name=last)
+            Person.objects.create(first_name=first, last_name=last).roles.add(actor)
         names = [str(person) for person in CastForm().fields["actor"].queryset]
         self.assertEqual(names, ["Adam Brown", "adam Zimmer", "Bea Young", "Zoe Adams"])
 
@@ -4173,7 +4243,7 @@ class ProductionTypeMenuTests(TestCase):
 
     def test_the_menu_has_a_productions_drop_down_with_every_type(self):
         html = self.client.get(self.list).content.decode()
-        for query, title in (("?type=radio", "Radio plays"), ("?type=stage", "Stage plays"),
+        for query, title in (("?type=radio", "Radio plays"), ("?type=stage", "Stage shows"),
                              ("?type=film", "Films"),
                              ("?type=other", "Other productions")):
             self.assertIn(f'<li><a href="{self.list}{query}">{title}</a></li>', html)
@@ -4181,7 +4251,7 @@ class ProductionTypeMenuTests(TestCase):
         self.assertIn("<summary>Productions</summary>", html)
 
     def test_the_title_says_which_kind_of_production_is_shown(self):
-        for query, title in (("", "Productions"), ("?type=radio", "Radio plays"), ("?type=stage", "Stage plays"),
+        for query, title in (("", "Productions"), ("?type=radio", "Radio plays"), ("?type=stage", "Stage shows"),
                              ("?type=film", "Films"),
                              ("?type=other", "Other productions"), ("?type=nonsense", "Productions")):
             response = self.client.get(self.list + query)
@@ -4332,3 +4402,49 @@ class ProductionLibraryFilterTests(TestCase):
         self.assertIn('id="library-search"', html)
         self.assertIn('<option value="gallery">', html)
         self.assertIn('data-type="gallery" data-name="opening night"', html)
+
+
+class ProductionBackLinkTests(TestCase):
+    def test_a_production_links_back_to_the_list_of_its_type(self):
+        self.client.force_login(backstage_user(username="u", password="p", is_staff=True))
+        for kind, label in (("stage", "Stage shows"), ("radio", "Radio plays"), ("film", "Films")):
+            production = Production.objects.create(title=f"A {kind}", type=kind)
+            response = self.client.get(reverse("production-detail", args=[production.pk]))
+            self.assertContains(response, f'href="{reverse("production-list")}?type={kind}"')
+            self.assertContains(response, f"← {label}</a>")
+
+
+class CastActorChoicesTests(TestCase):
+    def test_only_actors_are_offered_and_not_cast_clears_the_part(self):
+        from backstage.models import Cast, Person, Role
+
+        self.client.force_login(backstage_user(username="u", password="p", is_staff=True))
+        actor_role = Role.objects.get_or_create(name="Actor")[0]
+        actor = Person.objects.create(first_name="Ann", last_name="Actor")
+        actor.roles.add(actor_role)
+        Person.objects.create(first_name="Wil", last_name="Writer")
+        production = Production.objects.create(title="The Play")
+        part = Cast.objects.create(production=production, character_name="Hero", actor=actor)
+        url = reverse("production-cast", args=[production.pk])
+        choices = [label for _, label in self.client.get(url).context["form"].fields["actor"].choices]
+        self.assertEqual(choices, ["-- Not cast --", str(actor)])
+        self.client.post(url, {"member": part.pk, "character_name": "Hero", "characteristics": "", "actor": ""})
+        part.refresh_from_db()
+        self.assertIsNone(part.actor)
+
+
+class PotentialActorsTests(TestCase):
+    def test_the_cast_page_lists_the_people_interested_and_their_parts(self):
+        from backstage.models import Person, PotentialCast
+
+        self.client.force_login(backstage_user(username="u", password="p", is_staff=True))
+        production = Production.objects.create(title="The Play")
+        url = reverse("production-cast", args=[production.pk])
+        response = self.client.get(url)
+        self.assertContains(response, "Potential Actors")
+        self.assertContains(response, "No one has registered an interest yet.")
+        person = Person.objects.create(first_name="Ann", last_name="Able")
+        PotentialCast.objects.create(production=production, person=person, characters="Hero, Villain")
+        response = self.client.get(url)
+        self.assertContains(response, "Ann Able")
+        self.assertContains(response, "Hero, Villain")

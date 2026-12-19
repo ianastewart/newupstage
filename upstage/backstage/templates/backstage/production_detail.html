@@ -20,7 +20,6 @@
         <div class="min-w-0 flex-1 basis-72">
           {% if production.strap_line %}<p class="text-lg italic">{{ production.strap_line }}</p>{% endif %}
           <div class="flex flex-wrap gap-2">
-            <span class="badge badge-secondary">{{ production.get_type_display }}</span>
             {% if production.is_parent %}<span class="badge badge-accent">Parent production</span>{% endif %}
             {% if production.parent %}
               <a href="{% url 'production-detail' production.parent.pk %}" class="badge badge-outline" title="The parent production this is part of">Part of {{ production.parent }}</a>
@@ -45,6 +44,7 @@
         {# Published is always available; Promoted only while Published is on (the server enforces it too). #}
         <form method="POST" action="{% url 'production-publish' production.pk %}" class="mr-auto flex flex-wrap items-center gap-6">
           {% csrf_token %}
+          <span class="badge badge-secondary">{{ production.type_badge }}</span>
           <label class="flex cursor-pointer items-center gap-2">
             <input type="checkbox" name="published" class="toggle toggle-primary"{% if production.published %} checked{% endif %}
                    onchange="if(!this.checked){this.form.elements.promoted.checked=false}this.form.elements.promoted.disabled=!this.checked;this.form.submit()" />

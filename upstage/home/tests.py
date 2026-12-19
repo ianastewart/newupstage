@@ -37,6 +37,31 @@ class RadioArchiveTests(TestCase):
         self.assertEqual(titles, ["New Play", "Old Play", "Undated Play"])
         self.assertContains(response, "images/test-cover.jpg")
 
+    def test_each_archive_entry_shows_its_broadcast_month_and_year(self):
+        response = self.client.get(reverse("radio-archive"))
+        self.assertContains(response, (timezone.now() - timedelta(days=100)).strftime("%B %Y"))
+        self.assertContains(response, (timezone.now() - timedelta(days=1)).strftime("%B %Y"))
+
+    def test_plays_still_to_be_broadcast_are_coming_soon_and_not_in_the_archive(self):
+        soon = Production.objects.create(title="Soon Play", published=True)
+        soon.set_broadcast(timezone.now() + timedelta(days=10))
+        response = self.client.get(reverse("radio-archive"))
+        self.assertEqual([production.title for production in response.context["coming_soon"]], ["Soon Play"])
+        self.assertEqual([play.title for play in response.context["plays"]], ["New Play", "Old Play", "Undated Play"])
+        html = response.content.decode()
+        self.assertIn("Radio plays</h1>", html)
+        self.assertLess(html.index("Radio plays</h1>"), html.index(">Coming soon</h2>"))
+        self.assertLess(html.index('type="search"') - html.index(">Coming soon</h2>"), 400)  # the search is on the Coming soon line
+        self.assertLess(html.index('type="search"'), html.index("Soon Play"))
+        self.assertLess(html.index("Soon Play"), html.index('>Radio archive</h2>'))
+        self.assertEqual(html.count('type="search"'), 1)
+        self.assertLess(html.index("Soon Play"), html.index("New Play"))
+
+    def test_no_coming_soon_heading_when_nothing_is_coming(self):
+        response = self.client.get(reverse("radio-archive"))
+        self.assertEqual(response.context["coming_soon"], [])
+        self.assertNotContains(response, "Coming soon")
+
     def test_search_matches_title_strap_line_and_names(self):
         def found(q):
             return [play.title for play in self.client.get(reverse("radio-archive"), {"q": q}).context["plays"]]
@@ -88,6 +113,25 @@ class RadioArchiveTests(TestCase):
         response = self.client.get(url)
         self.assertContains(response, "Watch now")
         self.assertContains(response, 'href="https://www.youtube.com/watch?v=abc"')
+
+    def test_a_sound_file_listen_url_shows_a_media_player_on_the_page(self):
+        from backstage.models import Event
+
+        url = reverse("public-production", args=[self.new.pk])
+        event = Event.objects.create(event_type="broadcast", listen_url="https://example.com/play.mp3")
+        event.productions.add(self.new)
+        response = self.client.get(url)
+        self.assertContains(response, f'<audio id="listen-player-{self.new.pk}" controls preload="none" src="https://example.com/play.mp3"')
+        html = response.content.decode()
+        self.assertNotContains(response, "Listen now")  # the player is all there is: no button
+        self.assertLess(html.index("<img"), html.index("<audio"))  # straight under the image
+        self.assertIn("Broadcast on", html)
+        self.assertLess(html.index("<audio"), html.index("Broadcast on"))
+        event.listen_url = "https://example.com/listen-now#page"  # a web page can't be played here: it stays a link
+        event.save()
+        response = self.client.get(url)
+        self.assertContains(response, "Listen now")
+        self.assertNotContains(response, "<audio")
 
     def test_listen_now_button_only_when_there_is_a_listen_url(self):
         url = reverse("public-production", args=[self.new.pk])
@@ -780,13 +824,13 @@ class AuditionsBlockTests(TestCase):
 
         Venue.objects.filter(name="Esher Theatre").update(address="High Street\nEsher")
         html = self.client.get(reverse("audition-detail", args=[self.soon.pk])).content.decode()
-        self.assertEqual(html.count("<dialog"), 2)  # one for each of its two dates
+        self.assertEqual(html.count('<dialog id="venue-'), 2)  # one for each of its two dates
         self.assertIn("High Street<br>Esher", html)
         self.assertIn(f"getElementById('venue-{self.soon.pk}-1').showModal()", html)
 
     def test_a_venue_with_no_address_is_just_its_name(self):
         html = self.client.get(reverse("audition-detail", args=[self.soon.pk])).content.decode()
-        self.assertNotIn("<dialog", html)
+        self.assertNotIn('<dialog id="venue-', html)
         self.assertIn("Esher Theatre", html)
 
     def test_audition_detail_is_404_when_there_is_no_audition_to_come(self):
@@ -1860,6 +1904,7 @@ class PublicProductionTests(TestCase):
         self.assertEqual(html.count("images/logo.png"), 1)
         self.assertLess(html.index("Listen now"), html.index("images/logo.png"))
         self.assertLess(html.index("images/logo.png"), html.index("</div>", html.index("Listen now")))  # same row
+        self.assertLess(html.index("Broadcast on"), html.index("images/logo.png"))  # the date comes before the logo
 
     def test_custom_view_shows_only_the_chosen_parts(self):
         html = self.client.get(self.url, {"custom": 1, "show": ["title", "team"]}).content.decode()
@@ -2025,14 +2070,14 @@ class AuditionTypeBadgeTests(TestCase):
         EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
         block = Block.objects.create(name="Auditions", block_type="auditions")
         html = render_to_string(block.template, {"block": block})
-        badge = '<span class="badge badge-secondary">Stage play</span>'
+        badge = '<span class="badge badge-secondary">Stage show</span>'
         self.assertIn(badge, html)
         self.assertLess(html.index(badge), html.index(">Auditions</div>"))
         production.is_musical = True
         production.save()
         html = render_to_string(block.template, {"block": Block.objects.get(pk=block.pk)})
         self.assertIn('<span class="badge badge-secondary">Musical</span>', html)
-        self.assertNotIn("Stage play", html)
+        self.assertNotIn("Stage show", html)
 
 
 class SeoTests(TestCase):
@@ -2723,10 +2768,10 @@ class AwaitingArchiveTests(TestCase):
                 self.assertContains(response, self.MESSAGE)
                 self.assertNotContains(response, "Listen now")
 
-    def test_a_play_with_a_url_shows_the_button_not_the_message(self):
+    def test_a_play_with_a_url_shows_the_player_not_the_message(self):
         play = self.play(-1, url="https://x.example/a.mp3")
         response = self.client.get(reverse("public-production", args=[play.pk]))
-        self.assertContains(response, "Listen now")
+        self.assertContains(response, 'src="https://x.example/a.mp3"')
         self.assertNotContains(response, self.MESSAGE)
 
     def test_a_play_not_yet_broadcast_shows_neither(self):
@@ -2872,6 +2917,18 @@ class BackstageLinkTests(TestCase):
         self.assert_link(reverse("public-production", args=[play.pk]), reverse("production-detail", args=[play.pk]))
         self.assert_link(reverse("auditions"), reverse("backstage-auditions"))
         self.assert_link(reverse("public-writers"), productions)
+
+    def test_an_actors_public_page_goes_to_their_backstage_page(self):
+        from backstage.models import Person
+
+        image = Image.objects.create(description="Face", image="images/face.jpg", image_type="headshot")
+        actor = Person.objects.create(
+            first_name="Ann", last_name="Actor", image=image, publish_consent=True,
+            biography="An actor.",
+        )
+        actor.roles.add(Role.objects.get_or_create(name="Actor")[0])
+        Cast.objects.create(production=Production.objects.create(title="Play", published=True), actor=actor, character_name="Hamlet")
+        self.assert_link(reverse("public-actor", args=[actor.pk]), reverse("person-detail", args=[actor.pk]))
 
 
 class PublicLinkTests(TestCase):
@@ -3027,3 +3084,86 @@ class StageShowsListTests(TestCase):
         response = self.client.get(reverse("films"))
         self.assertEqual([p.title for p in response.context["productions"]], ["Dated", "Undated second", "Undated first"])
         self.assertNotContains(response, "show_date")
+
+
+class UnfilledCastTests(TestCase):
+    def test_the_public_page_leaves_out_a_cast_with_a_part_still_to_be_filled(self):
+        from backstage.models import Cast, Person
+
+        production = Production.objects.create(title="Casting", type="stage", published=True)
+        actor = Person.objects.create(first_name="Ann", last_name="Able")
+        Cast.objects.create(production=production, character_name="Hero", actor=actor)
+        url = reverse("public-production", args=[production.pk])
+        self.assertContains(self.client.get(url), "Hero")
+        Cast.objects.create(production=production, character_name="Villain")
+        response = self.client.get(url)
+        self.assertNotContains(response, "Hero")
+        self.assertNotContains(response, "Villain")
+        self.assertNotContains(response, ">Cast</h2>")
+
+
+class RegisterInterestFormTests(TestCase):
+    def test_the_audition_pages_have_a_form_with_a_box_for_each_character(self):
+        from backstage.models import Cast, Event, EventDateTime
+
+        production = Production.objects.create(title="Try Out", type="stage")
+        event = Event.objects.create(event_type="audition")
+        event.productions.add(production)
+        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
+        hero = Cast.objects.create(production=production, character_name="Hero")
+        for url in (reverse("auditions"), reverse("audition-detail", args=[production.pk])):
+            response = self.client.get(url)
+            self.assertContains(response, f'<dialog id="interest-{production.pk}"')
+            for name in ("first_name", "last_name", "email"):
+                self.assertContains(response, f'name="{name}"')
+            self.assertContains(response, "Click all roles you are interested in")
+            self.assertContains(response, f'name="role" value="{hero.pk}"')
+            self.assertNotContains(response, "mailto:info@upstagesurrey.co.uk?subject=Audition")
+
+
+class RegisterInterestSubmitTests(TestCase):
+    def setUp(self):
+        from backstage.models import Cast, Event, EventDateTime
+
+        self.production = Production.objects.create(title="Try Out", type="stage")
+        event = Event.objects.create(event_type="audition")
+        event.productions.add(self.production)
+        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=5))
+        self.hero = Cast.objects.create(production=self.production, character_name="Hero")
+        self.villain = Cast.objects.create(production=self.production, character_name="Villain")
+        self.url = reverse("audition-interest", args=[self.production.pk])
+        self.details = {"first_name": "Ann", "last_name": "Able", "email": "ann@example.com", "mobile": "0123 456"}
+
+    def test_a_new_contact_is_added_and_asked_for_consent(self):
+        from backstage.models import Person, PotentialCast
+
+        response = self.client.post(self.url, {**self.details, "role": [self.hero.pk]})
+        person = Person.objects.get()
+        self.assertTrue(person.acting_interest)
+        self.assertFalse(person.email_consent or person.publish_consent)
+        self.assertEqual(PotentialCast.objects.get().characters, "Hero")
+        response = self.client.post(self.url, {"token": response.context["token"], "publish_consent": "on"})
+        self.assertContains(response, "We have recorded your interest in Try Out")
+        person.refresh_from_db()
+        self.assertTrue(person.publish_consent)
+        self.assertFalse(person.email_consent)
+
+    def test_someone_known_is_only_thanked(self):
+        from backstage.models import Person, PotentialCast
+
+        person = Person.objects.create(first_name="Ann", last_name="Able", email="Ann@Example.com", mobile="999")
+        for role in (self.hero, self.villain):
+            response = self.client.post(self.url, {**self.details, "role": [role.pk]})
+            self.assertContains(response, "We have recorded your interest in Try Out")
+        person.refresh_from_db()
+        self.assertEqual((Person.objects.count(), person.mobile, person.acting_interest), (1, "999", True))
+        self.assertEqual(PotentialCast.objects.get().characters, "Hero, Villain")
+
+    def test_bad_details_bots_and_forged_tokens_save_nothing(self):
+        from backstage.models import Person
+
+        for bad in ({"email": "ann"}, {"mobile": "+44"}, {"first_name": ""}):
+            self.assertEqual(self.client.post(self.url, {**self.details, **bad}).status_code, 400)
+        self.client.post(self.url, {**self.details, "website": "spam"})
+        self.assertEqual(self.client.post(self.url, {"token": "forged"}).status_code, 400)
+        self.assertFalse(Person.objects.exists())

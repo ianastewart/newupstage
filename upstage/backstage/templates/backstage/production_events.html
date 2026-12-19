@@ -7,6 +7,9 @@
   {% include "backstage/includes/production_header.html" with active="events" %}
 
   <div class="mb-6 flex flex-wrap items-center justify-end gap-3">
+    {% for kind, label, choices in existing %}
+      <button type="button" class="btn" onclick="document.getElementById('existing-{{ kind }}').showModal()">Add existing {{ label }}</button>
+    {% endfor %}
     <button type="button" class="btn btn-primary" onclick="document.getElementById('new-event').showModal()">New event</button>
   </div>
 
@@ -59,13 +62,7 @@
               {% empty %}
                 <span class="text-sm opacity-60">No dates yet.</span>
               {% endfor %}
-              <form method="POST" class="flex items-center gap-1">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="add_datetime" />
-                <input type="hidden" name="event" value="{{ event.pk }}" />
-                <input type="datetime-local" name="datetime" class="input input-sm w-auto" aria-label="New date and time for {{ event }}" required />
-                <button type="submit" class="btn btn-sm">Add date</button>
-              </form>
+              <button type="button" class="btn btn-primary btn-sm" data-add-date data-event="{{ event.pk }}" data-event-name="{{ event }}">Add date</button>
             </div>
           </div>
         </div>
@@ -104,6 +101,65 @@
   </div>
   <form method="dialog" class="modal-backdrop"><button>close</button></form>
 </dialog>
+{% for kind, label, choices in existing %}
+<dialog id="existing-{{ kind }}" class="modal">
+  <div class="modal-box max-w-2xl">
+    <h2 class="mb-1 text-xl font-bold">Add an existing {{ label }} to {{ production }}</h2>
+    <p class="mb-4 text-sm opacity-70">{{ label|capfirst }}s{% if kind == 'performance' %} and broadcasts{% endif %} of other productions that have dates still to come. The {{ label }} is shared: a change to it is a change for every production it belongs to.</p>
+    {% for event, dates in choices %}
+      <form method="POST" class="mb-2 flex items-center justify-between gap-3 rounded-box bg-base-200 p-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="link" />
+        <input type="hidden" name="event" value="{{ event.pk }}" />
+        <div class="text-sm">
+          <p class="font-semibold">{% if kind == "performance" %}<span class="badge badge-sm badge-secondary mr-1">{{ event.get_event_type_display }}</span>{% endif %}{% for other in event.productions.all %}{{ other }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+          <p class="opacity-80">{% for when in dates %}{{ when.datetime|date:"D j M Y, H:i" }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>
+          {% if event.venue %}<p class="text-xs opacity-60">{{ event.venue }}</p>{% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+      </form>
+    {% empty %}
+      <p class="rounded-box bg-base-200 p-4 text-sm opacity-70">No other production has a {{ label }}{% if kind == 'performance' %} or broadcast{% endif %} with a date still to come.</p>
+    {% endfor %}
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+{% endfor %}
+<dialog id="add-date" class="modal">
+  <div class="modal-box max-w-sm">
+    <h2 class="mb-4 text-xl font-bold">Add date<span id="add-date-event"></span></h2>
+    <form method="POST">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_datetime" />
+      <input type="hidden" name="event" id="add-date-event-id" />
+      <label class="fieldset">
+        <span class="fieldset-legend">Date and time</span>
+        <input type="datetime-local" name="datetime" id="add-date-input" class="input w-full" required />
+      </label>
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add date</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+<script>
+  document.querySelectorAll('[data-add-date]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      document.getElementById('add-date-event-id').value = button.dataset.event;
+      document.getElementById('add-date-event').textContent = ' to ' + button.dataset.eventName;
+      var input = document.getElementById('add-date-input');
+      var now = new Date();  // today at 19:30: pick the day, the usual time is already set
+      input.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + 'T19:30';
+      document.getElementById('add-date').showModal();
+      input.focus();
+    });
+  });
+</script>
 {% include "backstage/includes/event_type_fields.html" %}
 {% if show_create %}
   <script>document.getElementById('new-event').showModal();  // the form has errors to fix</script>

@@ -1,8 +1,9 @@
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
+from django.core import signing
 from django.db.models import Exists, F, Min, OuterRef, Q, Value
 from django.db.models.functions import Coalesce, Lower, NullIf
-from django.http import Http404, HttpResponse, HttpResponseNotAllowed
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -10,14 +11,15 @@ from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from backstage.forms import ContactForm
-from backstage.models import Event, EventDateTime, Image, ParentProduction, Person, Production, Role, team_sort_key
+from backstage.models import Event, EventDateTime, Image, ParentProduction, Person, PotentialCast, Production, Role, team_sort_key
 from backstage.renditions import gallery_items
 from backstage.views import person_productions
 
 from .auditions import audition_view, upcoming_auditions
+from .diary import diary_productions
 from .promotions import production_ticket_url, production_venue, promotion_image
 from .seo import event_ld, organization_ld, production_ld, script_json, seo
-from .forms import BlockColumnFormSet, BlockForm, WebPageForm
+from .forms import BlockColumnFormSet, BlockForm, InterestForm, WebPageForm
 from .models import Block, WebPage
 
 
@@ -339,7 +341,7 @@ def radio_plays():
 
 @login_not_required
 def radio_archive(request):
-    """The public radio archive: each radio play's image and title, latest first."""
+    """The public radio archive: each radio play's image, title and broadcast month, latest first, under those coming soon."""
     plays = radio_plays()
     query = request.GET.get("q", "").strip()
     if query:
@@ -351,8 +353,14 @@ def radio_archive(request):
                 | Q(team__person__first_name__icontains=word) | Q(team__person__last_name__icontains=word)
             )
         plays = plays.distinct()
+    plays = list(plays)
+    # Plays with a broadcast still to come are shown in full above the archive, and are not in it.
+    wanted = {play.pk for play in plays}
+    coming_soon = [production for production in diary_productions(["upcoming_radio"]) if production.pk in wanted]
+    shown_above = {production.pk for production in coming_soon}
     return render(request, "home/radio_archive.html", {
-        "plays": plays,
+        "plays": [play for play in plays if play.pk not in shown_above],
+        "coming_soon": coming_soon,
         "query": query,
         "seo": seo(request, title="Radio archive", description="Listen to the radio plays from Upstage Surrey."),
     })
@@ -403,6 +411,9 @@ def production_view(production, show):
         show["cast"] = False
     team = sorted(production.team.all(), key=team_sort_key)
     cast = cast_by_actor_name(production.cast.all())
+    # A cast with a part still to be filled is not shown at all.
+    if any(part.actor is None for part in cast):
+        show["cast"] = False
     # The people with a public page (see public_actors and public_team_members) are linked to it.
     with_public_urls([member.person for member in team] + [part.actor for part in cast], production)
     # The blocks added to the production's public page (a contact form is not offered here: nothing receives it).
@@ -479,6 +490,70 @@ def event_detail(request, pk):
         "upcoming": any(date.datetime >= now for date in dates),
         "seo": event_seo(request, event, productions, dates),
     })
+
+
+INTEREST_SALT = "register-interest"  # signs who a new contact is, for their answers to the consent questions
+
+
+def register_interest(person_details, production, roles):
+    """
+    Record that someone is interested in being cast in a production: (the person, whether they are new to us).
+    They are known if their email and both names match. Someone new is added as a contact interested in acting.
+    Anyone can send this form, so nothing already held about a person is overwritten.
+    """
+    email, first, last = (person_details[name] for name in ("email", "first_name", "last_name"))
+    person = Person.objects.filter(email__iexact=email, first_name__iexact=first, last_name__iexact=last).order_by("pk").first()
+    new = person is None
+    if new:
+        person = Person.objects.create(
+            first_name=first, last_name=last, email=email, mobile=person_details["mobile"], acting_interest=True
+        )
+    else:
+        person.acting_interest = True
+        person.mobile = person.mobile or person_details["mobile"]
+        person.save(update_fields=["acting_interest", "mobile"])
+    entry, _ = PotentialCast.objects.get_or_create(production=production, person=person)
+    # Characters chosen before are kept, and the new ones added.
+    names = [name for name in entry.characters.split(", ") if name]
+    chosen = production.cast.filter(pk__in=[pk for pk in roles if pk.isdigit()]).order_by("id")
+    names += [part.character_name for part in chosen if part.character_name]
+    entry.characters = ", ".join(dict.fromkeys(names))
+    entry.save(update_fields=["characters"])
+    return person, new
+
+
+@login_not_required
+def audition_interest(request, pk):
+    """
+    The Register your interest popup posts here, and shows what comes back in place of what it had: for a new
+    contact the consent questions (which post here again), otherwise the acknowledgement.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    productions = upcoming_auditions(pk)
+    if not productions:
+        raise Http404("This production has no audition coming up.")
+    context = {"production": productions[0], "step": "thanks"}
+
+    if token := request.POST.get("token"):
+        try:
+            person_pk = signing.loads(token, salt=INTEREST_SALT, max_age=60 * 60)
+        except signing.BadSignature:
+            return HttpResponseBadRequest("This form has expired.")
+        person = get_object_or_404(Person, pk=person_pk)
+        person.email_consent = "email_consent" in request.POST
+        person.publish_consent = "publish_consent" in request.POST
+        person.save(update_fields=["email_consent", "publish_consent"])
+    else:
+        form = InterestForm(request.POST)
+        if not form.is_valid():
+            context.update(step="errors", form=form)
+            return render(request, "home/_interest_reply.html", context, status=400)
+        if not form.cleaned_data["website"]:
+            person, new = register_interest(form.cleaned_data, productions[0], request.POST.getlist("role"))
+            if new:
+                context.update(step="consent", token=signing.dumps(person.pk, salt=INTEREST_SALT))
+    return render(request, "home/_interest_reply.html", context)
 
 
 @login_not_required

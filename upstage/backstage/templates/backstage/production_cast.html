@@ -41,6 +41,29 @@
           <p>No characters yet. Add the first one using the form.</p>
         </div>
       {% endif %}
+
+      <h2 class="mb-3 mt-8 text-xl font-semibold">Potential Actors</h2>
+      {% with entries=production.potential_cast_list %}
+        {% if entries %}
+          <div class="overflow-x-auto rounded-box bg-base-200 shadow-sm">
+            <table class="table">
+              <thead>
+                <tr><th>Actor</th><th>Parts interested in</th></tr>
+              </thead>
+              <tbody>
+                {% for entry in entries %}
+                  <tr>
+                    <td><a href="{% url 'person-detail' entry.person.pk %}" class="link link-hover font-semibold">{{ entry.person }}</a></td>
+                    <td>{{ entry.characters|default:"No part chosen" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="opacity-70">No one has registered an interest yet.</p>
+        {% endif %}
+      {% endwith %}
     </div>
 
     <div id="member-form" class="card h-fit scroll-mt-4 bg-base-200 shadow-sm">

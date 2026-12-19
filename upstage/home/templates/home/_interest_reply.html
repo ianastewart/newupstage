@@ -1,0 +1,23 @@
+{# What the Register your interest popup shows after it has been sent (see audition_interest). #}
+{% if step == "errors" %}
+  <div role="alert" class="text-sm text-error">
+    {% for field in form %}{% for error in field.errors %}<p>{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+  </div>
+{% elif step == "consent" %}
+  <form method="post" action="{% url 'audition-interest' production.pk %}" class="mt-4 space-y-3" data-interest-form>
+    {% csrf_token %}
+    <input type="hidden" name="token" value="{{ token }}" />
+    <label class="flex cursor-pointer items-center gap-2">
+      <input type="checkbox" name="email_consent" class="checkbox checkbox-primary checkbox-sm" />
+      Subscribe me to the newsletter
+    </label>
+    <label class="flex cursor-pointer items-center gap-2">
+      <input type="checkbox" name="publish_consent" class="checkbox checkbox-primary checkbox-sm" />
+      My details may be made public if I am accepted in a role
+    </label>
+    <div class="modal-action"><button type="submit" class="btn btn-primary">Continue</button></div>
+  </form>
+{% else %}
+  <p class="mt-4">We have recorded your interest in {{ production.title }} and will be in touch soon.</p>
+  <div class="modal-action"><button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">Close</button></div>
+{% endif %}

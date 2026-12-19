@@ -142,3 +142,13 @@ BlockColumnFormSet = forms.inlineformset_factory(
     Block, BlockColumn, form=BlockColumnForm, formset=BaseBlockColumnFormSet,
     extra=Block.MAX_COLUMNS, max_num=Block.MAX_COLUMNS, can_delete=False,
 )
+
+
+class InterestForm(forms.Form):
+    """Register your interest, on an audition view. `website` is a trap for bots: people never see it."""
+
+    first_name = forms.CharField(max_length=255)
+    last_name = forms.CharField(max_length=255)
+    email = forms.EmailField()
+    mobile = forms.RegexField(r"^[0-9 ]*$", max_length=30, required=False, error_messages={"invalid": "Numbers and spaces only."})
+    website = forms.CharField(required=False)

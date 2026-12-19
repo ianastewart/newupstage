@@ -1,0 +1,25 @@
+{# Sends the Register your interest popup's forms, and shows the reply in the popup. #}
+<script>
+  document.addEventListener('submit', async (event) => {
+    const form = event.target.closest('[data-interest-form]');
+    if (!form) return;
+    event.preventDefault();
+    const box = form.closest('[data-interest-box]');
+    const errors = box.querySelector('[data-interest-errors]');
+    const button = form.querySelector('[type=submit]');
+    button.disabled = true;
+    errors.textContent = '';
+    try {
+      const response = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+      if (response.ok) {
+        box.querySelector('[data-interest-content]').innerHTML = await response.text();
+        return;
+      }
+      if (response.status !== 400) throw new Error(response.status);
+      errors.innerHTML = await response.text();
+    } catch (error) {
+      errors.textContent = 'Sorry, that could not be sent. Please reload the page and try again.';
+    }
+    button.disabled = false;
+  });
+</script>

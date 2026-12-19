@@ -1,0 +1,6 @@
+{# The radio archive's search box. #}
+<form method="get" role="search" class="flex w-full gap-2 sm:w-auto">
+  <input type="search" name="q" value="{{ query }}" placeholder="Search by title, writer or cast" aria-label="Search the radio archive" class="input input-bordered w-full sm:w-72" />
+  <button type="submit" class="btn btn-primary">Search</button>
+  {% if query %}<a href="{% url 'radio-archive' %}" class="btn btn-ghost">Clear</a>{% endif %}
+</form>
