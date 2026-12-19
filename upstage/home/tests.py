@@ -1,4 +1,5 @@
 import re
+from unittest import mock
 from datetime import timedelta
 
 from django.template.loader import render_to_string
@@ -1571,16 +1572,111 @@ class ContactBlockTests(TestCase):
         for name in ("first_name", "last_name", "email", "email_consent", "acting_interest", "backstage_interest", "mobile"):
             self.assertIn(f'name="{name}"', html)
 
-    def test_sending_it_saves_a_person_and_says_thanks(self):
-        import datetime
+    def confirmation_link(self, data=None):
+        """Post the form and return the link in the email sent to the person."""
+        from django.core import mail
+
+        mail.outbox.clear()
+        self.client.post(self.url, data or self.data)
+        message = mail.outbox[0]
+        link = next(line for line in message.body.splitlines() if "/contact/confirm/" in line)
+        return message, link[link.index("/contact/confirm/"):]
+
+    def test_sending_it_emails_a_link_and_saves_nothing_yet(self):
+        from django.core import mail
 
         response = self.client.post(self.url, self.data)
         self.assertRedirects(response, f"{self.url}?sent={self.block.pk}#contact-{self.block.pk}", fetch_redirect_response=False)
+        self.assertEqual(Person.objects.count(), 0)
+        message, link = self.confirmation_link()
+        self.assertEqual(message.to, ["ann@example.com"])
+        self.assertIn("confirm your email", message.subject)
+        self.assertEqual(len(mail.outbox), 1)  # nobody else is told yet
+        self.assertIn("emailed you a link", self.client.get(f"{self.url}?sent={self.block.pk}").content.decode())
+
+    def test_opening_the_link_adds_the_person_and_emails_the_company(self):
+        import datetime
+        from django.core import mail
+
+        _, link = self.confirmation_link()
+        response = self.client.get(link)
+        self.assertContains(response, "your email address is confirmed")
         person = Person.objects.get(email="ann@example.com")
         self.assertEqual((person.first_name, person.last_name, person.mobile), ("Ann", "Actor", "07700 900123"))
         self.assertEqual((person.email_consent, person.acting_interest, person.backstage_interest), (True, True, False))
         self.assertEqual(person.consent_date, datetime.date.today())
-        self.assertIn("Thank you", self.client.get(f"{self.url}?sent={self.block.pk}").content.decode())
+        notice = mail.outbox[-1]
+        self.assertEqual(notice.to, ["info@upstagesurrey.co.uk"])
+        self.assertEqual(notice.reply_to, ["ann@example.com"])
+        self.assertIn("Ann Actor", notice.subject)
+        self.assertIn("the newsletter, acting", notice.body)
+
+    def test_opening_the_link_again_adds_nobody_and_sends_nothing(self):
+        from django.core import mail
+
+        _, link = self.confirmation_link()
+        self.client.get(link)
+        sent = len(mail.outbox)
+        self.assertEqual(self.client.get(link).status_code, 200)
+        self.assertEqual(Person.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), sent)
+
+    def test_a_known_person_skips_the_confirmation_email(self):
+        from django.core import mail
+
+        Person.objects.create(first_name="Ann", last_name="Actor", email="ANN@example.com", backstage_interest=True)
+        response = self.client.post(self.url, self.data)
+        self.assertRedirects(response, f"{self.url}?sent={self.block.pk}&known=1#contact-{self.block.pk}", fetch_redirect_response=False)
+        person = Person.objects.get()
+        self.assertEqual((person.acting_interest, person.backstage_interest, person.email_consent), (True, True, True))
+        self.assertEqual([m.to for m in mail.outbox], [["info@upstagesurrey.co.uk"]])  # only the company is told
+        self.assertIn("updated your details", self.client.get(f"{self.url}?sent={self.block.pk}&known=1").content.decode())
+
+    def test_a_known_person_sending_nothing_new_changes_and_sends_nothing(self):
+        from django.core import mail
+
+        Person.objects.create(first_name="Ann", last_name="Actor", email="ann@example.com", email_consent=True,
+                              acting_interest=True, mobile="07700 900123")
+        self.client.post(self.url, self.data)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_a_different_name_with_a_known_email_still_gets_the_confirmation(self):
+        from django.core import mail
+
+        Person.objects.create(first_name="Bea", last_name="Other", email="ann@example.com")
+        self.client.post(self.url, self.data)
+        self.assertEqual([m.to for m in mail.outbox], [["ann@example.com"]])
+        self.assertEqual(Person.objects.count(), 1)
+
+    def test_a_bad_or_expired_link_adds_nobody(self):
+        from django.core import mail
+        import time
+        from django.core.signing import dumps
+
+        response = self.client.get(reverse("contact-confirm", args=["not-a-real-token"]))
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "not valid or has expired", status_code=400)
+        stale = dumps({"first_name": "A", "last_name": "B", "email": "a@example.com", "mobile": "", "email_consent": True,
+                       "acting_interest": False, "backstage_interest": False}, salt="contact-form")
+        with mock.patch("django.core.signing.time.time", return_value=time.time() + 4 * 24 * 3600):
+            self.assertEqual(self.client.get(reverse("contact-confirm", args=[stale])).status_code, 400)
+        self.assertEqual(Person.objects.count(), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_a_mail_failure_asks_them_to_try_again(self):
+        with mock.patch("home.views.EmailMessage.send", side_effect=OSError("no route")):
+            with self.assertLogs("home.views", level="ERROR"):
+                response = self.client.post(self.url, self.data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "could not send the confirmation email")
+        self.assertContains(response, 'value="Ann"')
+        self.assertEqual(Person.objects.count(), 0)
+
+    def test_nothing_is_sent_for_the_bot_trap_or_a_bad_form(self):
+        with mock.patch("home.views.EmailMessage.send") as send:
+            self.client.post(self.url, {**self.data, "website": "http://spam.example"})
+            self.client.post(self.url, {**self.data, "email": "nonsense"})
+        send.assert_not_called()
 
     def test_a_bad_form_is_shown_again_with_what_was_typed(self):
         response = self.client.post(self.url, {**self.data, "email": "nonsense"})
@@ -3134,21 +3230,56 @@ class RegisterInterestSubmitTests(TestCase):
         self.url = reverse("audition-interest", args=[self.production.pk])
         self.details = {"first_name": "Ann", "last_name": "Able", "email": "ann@example.com", "mobile": "0123 456"}
 
-    def test_a_new_contact_is_added_and_asked_for_consent(self):
+    def link_from_email(self, roles=()):
+        """Post the form as a new person and return the link in the email they are sent."""
+        from django.core import mail
+
+        mail.outbox.clear()
+        self.client.post(self.url, {**self.details, "role": [r.pk for r in roles]})
+        message = mail.outbox[0]
+        link = next(line for line in message.body.splitlines() if "/interest/confirm/" in line)
+        return message, link[link.index("/auditions/"):]
+
+    def test_a_new_contact_is_emailed_a_link_and_saved_only_when_it_is_opened(self):
+        from django.core import mail
         from backstage.models import Person, PotentialCast
 
         response = self.client.post(self.url, {**self.details, "role": [self.hero.pk]})
+        self.assertContains(response, "We have emailed you a link")
+        self.assertFalse(Person.objects.exists() or PotentialCast.objects.exists())
+        message, link = self.link_from_email([self.hero])
+        self.assertEqual(message.to, ["ann@example.com"])
+        self.assertIn("Try Out", message.body)
+        self.assertEqual(len(mail.outbox), 1)  # nobody else is told yet
+        response = self.client.get(link)
+        self.assertContains(response, "your email address is confirmed")
         person = Person.objects.get()
         self.assertTrue(person.acting_interest)
         self.assertFalse(person.email_consent or person.publish_consent)
         self.assertEqual(PotentialCast.objects.get().characters, "Hero")
+        notice = mail.outbox[-1]
+        self.assertEqual((notice.to, notice.reply_to), (["info@upstagesurrey.co.uk"], ["ann@example.com"]))
+        self.assertIn("Try Out", notice.subject)
+        self.assertIn("Hero", notice.body)
+        self.assertContains(response, "Subscribe me to the newsletter")
         response = self.client.post(self.url, {"token": response.context["token"], "publish_consent": "on"})
         self.assertContains(response, "We have recorded your interest in Try Out")
         person.refresh_from_db()
         self.assertTrue(person.publish_consent)
         self.assertFalse(person.email_consent)
 
-    def test_someone_known_is_only_thanked(self):
+    def test_opening_the_link_again_records_and_sends_nothing_more(self):
+        from django.core import mail
+        from backstage.models import Person, PotentialCast
+
+        _, link = self.link_from_email([self.hero])
+        self.client.get(link)
+        sent = len(mail.outbox)
+        self.assertEqual(self.client.get(link).status_code, 200)
+        self.assertEqual((Person.objects.count(), PotentialCast.objects.count(), len(mail.outbox)), (1, 1, sent))
+
+    def test_someone_known_skips_the_email_and_the_company_is_told(self):
+        from django.core import mail
         from backstage.models import Person, PotentialCast
 
         person = Person.objects.create(first_name="Ann", last_name="Able", email="Ann@Example.com", mobile="999")
@@ -3158,6 +3289,32 @@ class RegisterInterestSubmitTests(TestCase):
         person.refresh_from_db()
         self.assertEqual((Person.objects.count(), person.mobile, person.acting_interest), (1, "999", True))
         self.assertEqual(PotentialCast.objects.get().characters, "Hero, Villain")
+        self.assertEqual([m.to for m in mail.outbox], [["info@upstagesurrey.co.uk"]] * 2)  # no link is sent to them
+
+    def test_a_mail_failure_asks_them_to_try_again(self):
+        from backstage.models import Person
+
+        with mock.patch("home.views.EmailMessage.send", side_effect=OSError("no route")):
+            with self.assertLogs("home.views", level="ERROR"):
+                response = self.client.post(self.url, self.details)
+        self.assertContains(response, "could not send the confirmation email", status_code=400)
+        self.assertFalse(Person.objects.exists())
+
+    def test_a_bad_expired_or_late_link_records_nothing(self):
+        import time
+        from django.core import mail
+        from django.core.signing import dumps
+        from backstage.models import Person
+
+        self.assertEqual(self.client.get(reverse("audition-interest-confirm", args=[self.production.pk, "nonsense"])).status_code, 400)
+        token = dumps({**self.details, "roles": []}, salt="audition-interest-confirm")
+        link = reverse("audition-interest-confirm", args=[self.production.pk, token])
+        with mock.patch("django.core.signing.time.time", return_value=time.time() + 4 * 24 * 3600):
+            self.assertEqual(self.client.get(link).status_code, 400)
+        self.production.events.all().delete()  # the audition is over or cancelled
+        self.assertEqual(self.client.get(link).status_code, 404)
+        self.assertFalse(Person.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_bad_details_bots_and_forged_tokens_save_nothing(self):
         from backstage.models import Person

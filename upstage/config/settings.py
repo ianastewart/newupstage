@@ -206,7 +206,7 @@ MEDIA_CACHE_SECONDS = int(os.environ.get('MEDIA_CACHE_SECONDS', 7 * 24 * 3600))
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 AUTH_USER_MODEL = 'accounts.CustomUser'
 
-# Login and password reset
+# Login and password resetpassword reset cal
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'production-list'
 LOGOUT_REDIRECT_URL = 'home'
@@ -222,6 +222,7 @@ if os.environ.get('EMAIL_HOST'):
                 'username': os.environ.get('EMAIL_HOST_USER', ''),
                 'password': os.environ.get('EMAIL_HOST_PASSWORD', ''),
                 'use_tls': os.environ.get('EMAIL_USE_TLS', '1') == '1',
+                'timeout': 10,  # a blocked mail port fails quickly instead of hanging the request
             },
         },
     }
@@ -229,5 +230,8 @@ else:
     MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}}
 # The description search engines and link previews show for pages that don't have their own.
 SITE_DESCRIPTION = os.environ.get('SITE_DESCRIPTION', 'Upstage Surrey: stage plays and radio plays.')
+
+# Who is told when someone completes a contact form on the site.
+CONTACT_NOTIFY_EMAIL = os.environ.get('CONTACT_NOTIFY_EMAIL', 'info@upstagesurrey.co.uk')
 
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Upstage Surrey <noreply@upstage.example>')

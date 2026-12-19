@@ -1,6 +1,9 @@
+import logging
+
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.core import signing
+from django.core.mail import EmailMessage
 from django.db.models import Exists, F, Min, OuterRef, Q, Value
 from django.db.models.functions import Coalesce, Lower, NullIf
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotAllowed
@@ -112,13 +115,101 @@ def webpage(request, slug):
             raise Http404
         form = ContactForm(request.POST)
         if form.is_valid():
+            known = False
             if not form.is_spam:
-                form.save()
-            return redirect(f"{request.path}?sent={block.pk}#contact-{block.pk}")
+                known = find_contact(form.cleaned_data) is not None
+                if known:  # already a contact: no need to prove their email address again
+                    save_contact(form.cleaned_data)
+                elif not send_contact_confirmation(form.cleaned_data, request):
+                    form.add_error(None, "Sorry, we could not send the confirmation email just now. Please try again later.")
+                    context.update(contact_block=block.pk, contact_form=form)
+                    return render(request, "home/webpage.html", context)
+            return redirect(f"{request.path}?sent={block.pk}{'&known=1' if known else ''}#contact-{block.pk}")
         context.update(contact_block=block.pk, contact_form=form)
     elif request.GET.get("sent", "").isdigit():
         context["contact_sent"] = int(request.GET["sent"])
+        context["contact_known"] = "known" in request.GET
     return render(request, "home/webpage.html", context)
+
+
+CONTACT_SALT = "contact-form"  # signs the details waiting for the person to confirm their email address
+CONTACT_FIELDS = ("first_name", "last_name", "email", "mobile", "email_consent", "acting_interest", "backstage_interest")
+CONTACT_LINK_DAYS = 3
+
+
+def send_contact_confirmation(details, request):
+    """Email the person a link that adds them to the database when they click it. False if the email could not be sent."""
+    token = signing.dumps({name: details.get(name) for name in CONTACT_FIELDS}, salt=CONTACT_SALT)
+    link = request.build_absolute_uri(reverse("contact-confirm", args=[token]))
+    body = "\n".join([
+        f"Hello {details['first_name']},", "",
+        "Thank you for getting in touch with Upstage Surrey. Please confirm your email address by opening this link:", "",
+        link, "",
+        f"The link works for {CONTACT_LINK_DAYS} days. If you did not ask for this, you can ignore this email and nothing will be saved.",
+    ])
+    try:
+        EmailMessage(subject="Please confirm your email address", body=body, to=[details["email"]]).send()
+    except Exception:
+        logging.getLogger(__name__).exception("Could not send the contact form confirmation")
+        return False
+    return True
+
+
+def notify_contact(person, new):
+    """Tell the company someone confirmed a contact form. A mail problem is logged, never shown to the visitor."""
+    interests = [label for flag, label in (
+        (person.email_consent, "the newsletter"), (person.acting_interest, "acting"), (person.backstage_interest, "backstage"),
+    ) if flag]
+    body = "\n".join([
+        "Someone completed the contact form on the website and confirmed their email address.", "",
+        f"Name: {person.first_name} {person.last_name}", f"Email: {person.email}", f"Mobile: {person.mobile or '-'}",
+        f"Interested in: {', '.join(interests)}", "Added as a new contact." if new else "Already a contact: their details were updated.",
+    ])
+    try:
+        EmailMessage(
+            subject=f"Website contact form: {person.first_name} {person.last_name}", body=body,
+            to=[settings.CONTACT_NOTIFY_EMAIL], reply_to=[person.email],
+        ).send()
+    except Exception:
+        logging.getLogger(__name__).exception("Could not send the contact form notification")
+
+
+def find_contact(details):
+    """The person already on file with this email and both names, if any."""
+    return Person.objects.filter(
+        email__iexact=details["email"], first_name__iexact=details["first_name"], last_name__iexact=details["last_name"],
+    ).order_by("pk").first()
+
+
+def save_contact(details):
+    """Add the person, or add what they ticked to the person already on file, and tell the company if anything changed."""
+    person = find_contact(details)
+    new = person is None
+    if new:
+        person = Person(first_name=details["first_name"], last_name=details["last_name"], email=details["email"])
+    changed = new
+    for flag in ("email_consent", "acting_interest", "backstage_interest"):
+        if details[flag] and not getattr(person, flag):
+            setattr(person, flag, True)
+            changed = True
+    if details["mobile"] and details["mobile"] != person.mobile:
+        person.mobile = details["mobile"]
+        changed = True
+    if changed:  # sending the same details again changes nothing, so it sends nothing
+        person.save()
+        notify_contact(person, new)
+    return person
+
+
+@login_not_required
+def contact_confirm(request, token):
+    """The link in the confirmation email: add the person (or update them if already known) and tell the company."""
+    try:
+        details = signing.loads(token, salt=CONTACT_SALT, max_age=CONTACT_LINK_DAYS * 24 * 60 * 60)
+    except signing.BadSignature:
+        return render(request, "home/contact_confirmed.html", {"expired": True}, status=400)
+    save_contact(details)
+    return render(request, "home/contact_confirmed.html", {"expired": False})
 
 
 def public_actors():
@@ -522,6 +613,67 @@ def register_interest(person_details, production, roles):
     return person, new
 
 
+INTEREST_CONFIRM_SALT = "audition-interest-confirm"  # signs the details waiting for the person to confirm their email address
+
+
+def send_interest_confirmation(details, production, roles, request):
+    """Email the person a link that records their interest when they click it. False if the email could not be sent."""
+    payload = {name: details.get(name) for name in ("first_name", "last_name", "email", "mobile")}
+    token = signing.dumps({**payload, "roles": [pk for pk in roles if pk.isdigit()]}, salt=INTEREST_CONFIRM_SALT)
+    link = request.build_absolute_uri(reverse("audition-interest-confirm", args=[production.pk, token]))
+    body = "\n".join([
+        f"Hello {details['first_name']},", "",
+        f"Thank you for your interest in {production.title}. Please confirm your email address by opening this link, "
+        "and we will record your interest:", "",
+        link, "",
+        f"The link works for {CONTACT_LINK_DAYS} days. If you did not ask for this, you can ignore this email and nothing will be saved.",
+    ])
+    try:
+        EmailMessage(subject="Please confirm your email address", body=body, to=[details["email"]]).send()
+    except Exception:
+        logging.getLogger(__name__).exception("Could not send the audition interest confirmation")
+        return False
+    return True
+
+
+def notify_interest(person, production, new):
+    """Tell the company someone registered their interest in an audition. A mail problem is logged, never shown."""
+    entry = PotentialCast.objects.filter(production=production, person=person).first()
+    body = "\n".join([
+        f"Someone registered their interest in the auditions for {production.title}.", "",
+        f"Name: {person.first_name} {person.last_name}", f"Email: {person.email}", f"Mobile: {person.mobile or '-'}",
+        f"Roles: {entry.characters if entry and entry.characters else '-'}",
+        "Added as a new contact." if new else "Already a contact.",
+    ])
+    try:
+        EmailMessage(
+            subject=f"Audition interest: {person.first_name} {person.last_name} ({production.title})", body=body,
+            to=[settings.CONTACT_NOTIFY_EMAIL], reply_to=[person.email],
+        ).send()
+    except Exception:
+        logging.getLogger(__name__).exception("Could not send the audition interest notification")
+
+
+@login_not_required
+def audition_interest_confirm(request, pk, token):
+    """The link in the confirmation email: record the interest, and for someone new ask the consent questions."""
+    productions = upcoming_auditions(pk)
+    if not productions:
+        return render(request, "home/interest_confirmed.html", {"step": "gone"}, status=404)
+    try:
+        details = signing.loads(token, salt=INTEREST_CONFIRM_SALT, max_age=CONTACT_LINK_DAYS * 24 * 60 * 60)
+    except signing.BadSignature:
+        return render(request, "home/interest_confirmed.html", {"step": "expired", "production": productions[0]}, status=400)
+    already = find_contact(details) is not None
+    person, new = register_interest(details, productions[0], details["roles"])
+    if not already:  # opening the link again finds them on file, and tells the company nothing new
+        notify_interest(person, productions[0], new=True)
+    context = {"production": productions[0], "step": "thanks"}
+    if new:
+        context.update(step="consent", token=signing.dumps(person.pk, salt=INTEREST_SALT))
+    return render(request, "home/interest_confirmed.html", context)
+
+
 @login_not_required
 def audition_interest(request, pk):
     """
@@ -550,9 +702,16 @@ def audition_interest(request, pk):
             context.update(step="errors", form=form)
             return render(request, "home/_interest_reply.html", context, status=400)
         if not form.cleaned_data["website"]:
-            person, new = register_interest(form.cleaned_data, productions[0], request.POST.getlist("role"))
-            if new:
-                context.update(step="consent", token=signing.dumps(person.pk, salt=INTEREST_SALT))
+            roles = request.POST.getlist("role")
+            if find_contact(form.cleaned_data):  # already a contact: no need to prove their email address again
+                person, _ = register_interest(form.cleaned_data, productions[0], roles)
+                notify_interest(person, productions[0], new=False)
+            elif send_interest_confirmation(form.cleaned_data, productions[0], roles, request):
+                context.update(step="check_email")
+            else:
+                form.add_error(None, "Sorry, we could not send the confirmation email just now. Please try again later.")
+                context.update(step="errors", form=form)
+                return render(request, "home/_interest_reply.html", context, status=400)
     return render(request, "home/_interest_reply.html", context)
 
 

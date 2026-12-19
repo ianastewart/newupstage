@@ -1,0 +1,25 @@
+{% extends "public_base.html" %}
+
+{% block title %}Confirm your email · Upstage Surrey{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl space-y-6 p-6">
+  {% if step == "gone" %}
+    <div role="alert" class="alert alert-error">This production has no audition coming up, so we could not record your interest.</div>
+  {% elif step == "expired" %}
+    <div role="alert" class="alert alert-error">This link is not valid or has expired. Please register your interest again.</div>
+    <a href="{% url 'audition-detail' production.pk %}" class="btn btn-primary btn-sm">{{ production.title }} auditions</a>
+  {% else %}
+    <div role="status" class="alert alert-success">Thank you, your email address is confirmed and we have recorded your interest in {{ production.title }}.</div>
+    {% if step == "consent" %}
+      {# The consent questions, sent the same way as in the Register your interest popup. #}
+      <div data-interest-box>
+        <div data-interest-errors></div>
+        <div data-interest-content>{% include "home/_interest_reply.html" %}</div>
+      </div>
+      {% include "home/_interest_script.html" %}
+    {% endif %}
+  {% endif %}
+  <a href="{% url 'auditions' %}" class="btn btn-ghost btn-sm">← All auditions</a>
+</div>
+{% endblock %}

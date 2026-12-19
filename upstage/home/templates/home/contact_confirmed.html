@@ -1,0 +1,14 @@
+{% extends "public_base.html" %}
+
+{% block title %}Confirm your email · Upstage Surrey{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl space-y-6 p-6">
+  {% if expired %}
+    <div role="alert" class="alert alert-error">This link is not valid or has expired. Please fill in the contact form again.</div>
+  {% else %}
+    <div role="status" class="alert alert-success">Thank you, your email address is confirmed and we have your details.</div>
+  {% endif %}
+  <a href="{% url 'home' %}" class="btn btn-ghost btn-sm">← Back to the home page</a>
+</div>
+{% endblock %}

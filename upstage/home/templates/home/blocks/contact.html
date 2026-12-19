@@ -12,7 +12,7 @@ and comes back with ?sent=<block id>, which shows a thank-you instead of the for
     {% endif %}
     <div class="md:col-start-1 md:row-start-1">
       {% if contact_sent == block.pk %}
-        <div role="status" class="alert alert-success">Thank you, we have your details.</div>
+        <div role="status" class="alert alert-success">{% if contact_known %}Thank you, we have updated your details.{% else %}Thank you. We have emailed you a link: please open it to confirm your email address.{% endif %}</div>
       {% else %}
         {% if contact_block == block.pk %}{% with form=contact_form %}{% include "home/blocks/_contact_form.html" %}{% endwith %}
         {% else %}{% with form=block.contact_form %}{% include "home/blocks/_contact_form.html" %}{% endwith %}{% endif %}
