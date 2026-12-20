@@ -17,6 +17,7 @@ dependencies = [
     # The scraper looks up radio play listen URLs while pages are served, so these are needed in production too.
     "beautifulsoup4>=4.15.0",
     "requests>=2.34.2",
+    "sentry-sdk>=3.1.0",
 ]
 
 [dependency-groups]

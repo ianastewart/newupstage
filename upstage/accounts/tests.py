@@ -361,3 +361,31 @@ class LoginPlaceTests(TestCase):
         footer = html.split('<div id="footer">')[1]
         self.assertNotIn("Log in", footer)
         self.assertNotIn("Log out", footer)
+
+
+class LoggingTests(TestCase):
+    def test_a_server_error_is_written_to_the_console_with_its_traceback(self):
+        import io
+        import logging
+        from unittest import mock
+
+        from django.test import Client
+
+        stream = io.StringIO()
+        handler = logging.getLogger("django.request").handlers[0]
+        self.assertIsInstance(handler, logging.StreamHandler)
+        with mock.patch.object(handler, "stream", stream):
+            with mock.patch("home.views.render", side_effect=RuntimeError("boom")):
+                response = Client(raise_request_exception=False).get(reverse("stage-shows"))
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("Internal Server Error: /stage-shows/", stream.getvalue())
+        self.assertIn("RuntimeError: boom", stream.getvalue())
+
+    def test_the_apps_log_warnings_and_errors_to_the_console(self):
+        import logging
+
+        for name in ("home", "backstage", "accounts", "scraper"):
+            logger = logging.getLogger(name)
+            self.assertTrue(logger.handlers, name)
+            self.assertFalse(logger.isEnabledFor(logging.INFO), name)
+            self.assertTrue(logger.isEnabledFor(logging.WARNING), name)

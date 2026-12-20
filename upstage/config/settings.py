@@ -231,6 +231,34 @@ else:
 # The description search engines and link previews show for pages that don't have their own.
 SITE_DESCRIPTION = os.environ.get('SITE_DESCRIPTION', 'Upstage Surrey: stage plays and radio plays.')
 
+# Errors, with their tracebacks, go to the console, which gunicorn and Coolify collect. (Django's own default only prints them
+# when DEBUG is on, or emails ADMINS, so a 500 error on the live site left nothing in the logs.)
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'plain': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'}},
+    'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'}},
+    'loggers': {
+        'django.request': {'handlers': ['console'], 'level': 'ERROR', 'propagate': False},
+        'django.security': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
+        **{app: {'handlers': ['console'], 'level': 'WARNING', 'propagate': False} for app in ('home', 'backstage', 'accounts', 'scraper')},
+    },
+}
+
+# Sentry reports errors (and traces and logs) from the live site, once SENTRY_DSN is set in the environment.
+if os.environ.get('SENTRY_DSN'):
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=os.environ['SENTRY_DSN'],
+        environment=os.environ.get('SENTRY_ENVIRONMENT', 'development' if DEBUG else 'production'),
+        release=os.environ.get('SENTRY_RELEASE') or os.environ.get('SOURCE_COMMIT') or None,
+        # Visitors' contact details pass through the site's forms, so no user data (IP address, email) goes with an error.
+        data_collection={'user_info': False},
+        # Every trace while developing; a tenth of them on the live site.
+        traces_sample_rate=1.0 if DEBUG else float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE', '0.1')),
+    )
+
 # Who is told when someone completes a contact form on the site.
 CONTACT_NOTIFY_EMAIL = os.environ.get('CONTACT_NOTIFY_EMAIL', 'info@upstagesurrey.co.uk')
 
