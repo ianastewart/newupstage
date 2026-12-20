@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.template.loader import render_to_string
 from accounts.testing import backstage_user
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -3324,3 +3324,41 @@ class RegisterInterestSubmitTests(TestCase):
         self.client.post(self.url, {**self.details, "website": "spam"})
         self.assertEqual(self.client.post(self.url, {"token": "forged"}).status_code, 400)
         self.assertFalse(Person.objects.exists())
+
+
+class ErrorPageTests(TestCase):
+    def test_a_missing_page_shows_our_404_in_the_site_layout(self):
+        response = self.client.get("/no/such/page/")
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, "404.html")
+        self.assertContains(response, "We can't find that page", status_code=404)
+        self.assertContains(response, reverse("home"), status_code=404)  # a way back
+        self.assertContains(response, 'content="noindex, nofollow"', status_code=404)
+        self.assertContains(response, "Upstage", status_code=404)  # inside the public layout: navbar and footer
+
+    def test_a_missing_uploaded_file_gets_a_bare_404_not_the_site_page(self):
+        response = self.client.get("/media/images/nothing-here.jpg")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "We can't find that page", status_code=404)
+        self.assertEqual(response["Content-Type"], "text/plain")
+
+    def test_a_missing_backstage_page_shows_it_too(self):
+        response = self.client.get("/backstage/production/99999999/")  # logged out: the login redirect or a 404, never a crash
+        self.assertIn(response.status_code, (302, 404))
+
+    def test_the_500_page_is_complete_without_any_context(self):
+        from django.template.loader import render_to_string
+
+        html = render_to_string("500.html")  # drawn by Django with no request, no context processors, no database
+        self.assertIn("Something went wrong", html)
+        self.assertIn("info@upstagesurrey.co.uk", html)
+        self.assertNotIn("{%", html)
+        self.assertNotIn("{{", html)
+
+    def test_a_server_error_shows_our_500(self):
+        client = Client(raise_request_exception=False)
+        with mock.patch("home.views.diary_productions", side_effect=RuntimeError("boom")):
+            response = client.get(reverse("radio-archive"))
+        self.assertEqual(response.status_code, 500)
+        self.assertContains(response, "Something went wrong", status_code=500)
+        self.assertNotContains(response, "boom", status_code=500)  # no detail leaks to visitors

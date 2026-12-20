@@ -1,0 +1,19 @@
+{# Shown for any address that does not exist (Django uses this file for 404 errors; it is drawn with the public navbar and footer). #}
+{% extends "public_base.html" %}
+
+{% block title %}Page not found · Upstage Surrey{% endblock %}
+{% block seo %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl space-y-6 p-6 py-16 text-center">
+  <p class="text-7xl font-bold opacity-30">404</p>
+  <h1 class="text-3xl font-bold">We can't find that page</h1>
+  <p>The page you were looking for may have moved, or the address may have a typing mistake. Here are some places to start instead.</p>
+  <div class="flex flex-wrap justify-center gap-2">
+    <a href="{% url 'home' %}" class="btn btn-primary">Home page</a>
+    <a href="{% url 'auditions' %}" class="btn btn-ghost">Auditions</a>
+    <a href="{% url 'stage-shows' %}" class="btn btn-ghost">Stage shows</a>
+    <a href="{% url 'radio-archive' %}" class="btn btn-ghost">Radio plays</a>
+  </div>
+</div>
+{% endblock %}

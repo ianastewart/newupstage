@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+{# Shown when the site itself breaks (Django uses this file for 500 errors). It is drawn with no page context and must not depend on the database, the navbar or any other template, so it is complete in itself. #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Something went wrong · Upstage Surrey</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem;
+           font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; background: #f8f4ee; color: #2a2a2a; }
+    main { max-width: 32rem; text-align: center; }
+    .code { font-size: 4.5rem; font-weight: 700; opacity: .3; margin: 0; }
+    h1 { font-size: 1.875rem; margin: .5rem 0 1rem; }
+    a.button { display: inline-block; margin-top: 1rem; padding: .6rem 1.2rem; border-radius: .5rem; background: #a4161a; color: #fff; text-decoration: none; font-weight: 600; }
+    a { color: inherit; }
+    @media (prefers-color-scheme: dark) { body { background: #1d1b1a; color: #ece7e1; } }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="code">500</p>
+    <h1>Something went wrong</h1>
+    <p>Sorry, we have a problem on our side and could not show this page. Please try again in a few minutes.</p>
+    <p>If it keeps happening, tell us at <a href="mailto:admin@upstagesurrey.co.uk">info@upstagesurrey.co.uk</a>.</p>
+    <a class="button" href="/">Back to the home page</a>
+  </main>
+</body>
+</html>

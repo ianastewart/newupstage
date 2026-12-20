@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.http import HttpResponseNotFound
+from django.views.defaults import page_not_found
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.sitemaps.views import sitemap
 from django.templatetags.static import static as static_url
@@ -22,6 +24,15 @@ def media_file(request, path):
             patch_cache_control(response, public=True, max_age=settings.MEDIA_CACHE_SECONDS)
     return response
 
+
+def not_found(request, exception, template_name="404.html"):
+    """The 404 page. A missing uploaded or static file (a broken image, say) gets a bare 404 instead: drawing the whole site page for it would cost database queries for something no person reads."""
+    if request.path.startswith((settings.MEDIA_URL, settings.STATIC_URL)):
+        return HttpResponseNotFound("Not found", content_type="text/plain")
+    return page_not_found(request, exception, template_name=template_name)
+
+
+handler404 = not_found
 
 urlpatterns = [
     path("admin/", admin.site.urls),
