@@ -307,6 +307,16 @@ class SeparateThemesTests(TestCase):
         html = self.client.get(reverse("production-list")).content.decode()
         self.assertIn("const mine = '';", html)
 
+    def test_the_navbar_menus_close_when_you_click_elsewhere(self):
+        self.client.force_login(self.user)
+        for html in (
+            self.client.get(reverse("production-list")).content.decode(),  # the backstage navbar
+            self.public_page(),  # the public navbar
+        ):
+            self.assertIn("details[open]", html)
+            self.assertIn("removeAttribute('open')", html)
+            self.assertIn("Escape", html)
+
     def test_automatic_is_ticked_until_a_theme_is_chosen(self):
         self.client.force_login(self.user)
         html = self.client.get(reverse("production-list")).content.decode()

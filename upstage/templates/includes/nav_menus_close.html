@@ -1,0 +1,15 @@
+{# Used by both navbars, so a page without a navbar (the bare Public view) does not carry it. #}
+<script>
+    // The navbar's drop-down menus (<details>) close when you click anywhere else, or press Escape.
+    (() => {
+        const nav = document.getElementById('nav');
+        document.addEventListener('click', (event) => {
+            nav.querySelectorAll('details[open]').forEach((menu) => {
+                if (!menu.contains(event.target)) menu.removeAttribute('open');
+            });
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') nav.querySelectorAll('details[open]').forEach((menu) => menu.removeAttribute('open'));
+        });
+    })();
+</script>
