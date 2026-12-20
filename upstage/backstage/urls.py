@@ -4,6 +4,7 @@ from neapolitan.views import Role
 from backstage import views
 
 urlpatterns = [
+    path("theme/", views.set_user_theme, name="user-theme"),
     path("public-theme/", views.set_public_theme, name="public-theme"),
     path("palette/colour/", views.save_palette_colour, name="save-palette-colour"),
     path("actors/", views.actor_list, name="actor-list"),

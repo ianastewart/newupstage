@@ -231,27 +231,81 @@ class SeparateThemesTests(TestCase):
         response = self.choose("abyss", next="https://evil.example/steal")
         self.assertEqual(response["Location"], reverse("production-list"))
 
-    def test_only_the_backstage_group_can_change_the_public_theme(self):
+    def test_only_staff_can_change_the_public_theme(self):
         from accounts.models import CustomUser
         from backstage.models import SiteSettings
 
         outsider = CustomUser.objects.create_user("plain", "plain@example.com", self.PASSWORD)
-        self.client.force_login(outsider)
-        response = self.client.post(reverse("public-theme"), {"public_theme": "abyss"})
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(SiteSettings.load().public_theme, "")
+        member = backstage_user("grouponly", "grouponly@example.com", self.PASSWORD, is_staff=False)  # backstage group, not staff
+        for user in (outsider, member):
+            self.client.force_login(user)
+            response = self.client.post(reverse("public-theme"), {"public_theme": "abyss"})
+            self.assertEqual(response.status_code, 403, user.username)
+            self.assertEqual(SiteSettings.load().public_theme, "")
+            html = self.client.get(reverse("production-list")).content.decode() if user is member else ""
+            if html:
+                self.assertIn("Backstage theme", html)  # their own theme is still theirs to choose
+                self.assertNotIn("Public theme", html)
+                self.assertNotIn('name="public_theme"', html)
 
     def test_the_backstage_navbar_offers_both_to_staff(self):
         self.choose("dracula")
         html = self.client.get(reverse("production-list")).content.decode()
         self.assertIn("The theme of these backstage pages", html)
         self.assertIn("The theme visitors see on the public pages", html)
-        self.assertEqual(html.count('class="theme-controller'), 38)  # the backstage list
-        self.assertEqual(html.count('name="public_theme"'), 39)  # the public list: automatic, then every theme
+        # Both lists are under Settings, and the menu is drawn twice (wide screens and phones).
+        self.assertEqual(html.count('class="theme-controller'), 76)  # the backstage list
+        self.assertEqual(html.count('name="public_theme"'), 78)  # the public list: automatic, then every theme
+        settings = html[html.index("<summary>Settings</summary>") :]
+        self.assertLess(settings.index("Backstage theme"), settings.index('class="theme-controller'))
+        self.assertLess(settings.index("Public theme"), settings.index('name="public_theme"'))
+        self.assertNotIn("Theme<span", html)  # no longer a button of its own on the navbar
         self.assertIn(f'action="{reverse("public-theme")}"', html)
         # The public choice is ticked, and its radios must not be theme-controllers (that would restyle the backstage).
         self.assertRegex(html, r'name="public_theme" value="dracula"[^>]*checked')
         self.assertNotRegex(html, r'theme-controller[^>]*name="public_theme"|name="public_theme"[^>]*theme-controller')
+
+    def test_the_account_menu_starts_with_the_name_of_the_logged_in_user(self):
+        self.client.force_login(self.user)
+        html = self.client.get(reverse("production-list")).content.decode()
+        account = html[html.index("<summary>Account</summary>") :]
+        self.assertLess(account.index(self.user.get_username()), account.index("Change password"))
+        self.user.first_name, self.user.last_name = "Tess", "Smith"
+        self.user.save()
+        html = self.client.get(reverse("production-list")).content.decode()
+        account = html[html.index("<summary>Account</summary>") :]
+        self.assertLess(account.index("Tess Smith"), account.index("Change password"))
+
+    def test_a_backstage_theme_is_saved_with_the_user_and_applied_on_any_browser(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("user-theme"), {"theme": "dracula"})
+        self.assertEqual(response.status_code, 204)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.theme, "dracula")
+        # A fresh browser (no localStorage) is given the saved theme by the page itself.
+        html = self.client.get(reverse("production-list")).content.decode()
+        self.assertIn("const mine = 'dracula';", html)
+        self.assertIn(f'action="{reverse("user-theme")}"', html)
+
+    def test_only_a_known_theme_is_saved_for_a_user_and_only_by_a_post_when_logged_in(self):
+        self.client.force_login(self.user)
+        for bad in ("", "nonsense", "<script>", "abyss; x"):
+            self.assertEqual(self.client.post(reverse("user-theme"), {"theme": bad}).status_code, 400, bad)
+        self.assertEqual(self.client.get(reverse("user-theme")).status_code, 405)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.theme, "")
+        self.client.logout()
+        self.assertIn(self.client.post(reverse("user-theme"), {"theme": "abyss"}).status_code, (302, 403))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.theme, "")
+
+    def test_one_users_theme_is_not_shown_to_another(self):
+        self.client.force_login(self.user)
+        self.client.post(reverse("user-theme"), {"theme": "dracula"})
+        other = backstage_user("other", "other@example.com", self.PASSWORD, is_staff=True)
+        self.client.force_login(other)
+        html = self.client.get(reverse("production-list")).content.decode()
+        self.assertIn("const mine = '';", html)
 
     def test_automatic_is_ticked_until_a_theme_is_chosen(self):
         self.client.force_login(self.user)

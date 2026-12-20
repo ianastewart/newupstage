@@ -5,7 +5,14 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import CharField, Count, Exists, F, Min, OuterRef, Prefetch, Q, Value
 from django.db.models.functions import Coalesce, Lower, NullIf, TruncDate
-from django.http import HttpResponseForbidden, JsonResponse, HttpResponseNotAllowed, HttpResponseRedirect
+from django.http import (
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseForbidden,
+    HttpResponseNotAllowed,
+    HttpResponseRedirect,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.forms import BooleanField, HiddenInput
 from django.urls import reverse
@@ -15,7 +22,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from neapolitan.views import CRUDView, Role
 
-from accounts.access import can_backstage
+from accounts.access import can_backstage, can_set_public_theme
 from backstage import forms, models
 from backstage.context_processors import PICKER_PALETTE_NAME
 from backstage.themes import is_theme
@@ -990,12 +997,26 @@ class ProductionImageView(CRUDView):
     fields = ["production", "image"]
 
 
-def set_public_theme(request):
-    """Choose the theme the public pages use (POST public_theme: a theme name, or "" for automatic), then go back. Backstage group only."""
+def set_user_theme(request):
+    """Remember the backstage theme the logged-in person chose (POST theme: a theme name), so it follows them to any browser."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    if not can_backstage(request.user):
-        return HttpResponseForbidden("Only the backstage group can change the public theme.")
+    if not request.user.is_authenticated:
+        return HttpResponseForbidden("Log in to save a theme.")
+    chosen = request.POST.get("theme", "")
+    if not is_theme(chosen):
+        return HttpResponseBadRequest("Not a theme.")
+    request.user.theme = chosen
+    request.user.save(update_fields=["theme"])
+    return HttpResponse(status=204)
+
+
+def set_public_theme(request):
+    """Choose the theme the public pages use (POST public_theme: a theme name, or "" for automatic), then go back. Staff only."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not can_set_public_theme(request.user):
+        return HttpResponseForbidden("Only staff can change the public theme.")
     chosen = request.POST.get("public_theme", "")
     if chosen == "" or is_theme(chosen):
         settings_row = models.SiteSettings.load()

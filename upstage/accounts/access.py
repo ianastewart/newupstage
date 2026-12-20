@@ -20,5 +20,10 @@ def can_backstage(user):
     return in_group(user, BACKSTAGE_GROUP)
 
 
+def can_set_public_theme(user):
+    """The public theme is for everyone who visits, so only staff (Django's is_staff flag, or a superuser) may change it."""
+    return user.is_authenticated and (user.is_staff or user.is_superuser)
+
+
 def can_sandbox(user):
     return in_group(user, SANDBOX_GROUP)
