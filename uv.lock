@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [[package]]
@@ -264,6 +264,7 @@ name = "newupstage"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "beautifulsoup4" },
     { name = "dj-database-url" },
     { name = "django" },
     { name = "django-browser-reload" },
@@ -274,18 +275,18 @@ dependencies = [
     { name = "neapolitan" },
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "requests" },
     { name = "whitenoise" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "beautifulsoup4" },
     { name = "debugpy" },
-    { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "dj-database-url", specifier = ">=3.1.2" },
     { name = "django", specifier = ">=6.1.1" },
     { name = "django-browser-reload", specifier = ">=1.21.0" },
@@ -296,15 +297,12 @@ requires-dist = [
     { name = "neapolitan", specifier = ">=26.1" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
+    { name = "requests", specifier = ">=2.34.2" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "beautifulsoup4", specifier = ">=4.15.0" },
-    { name = "debugpy", specifier = ">=1.8.22" },
-    { name = "requests", specifier = ">=2.34.2" },
-]
+dev = [{ name = "debugpy", specifier = ">=1.8.22" }]
 
 [[package]]
 name = "pillow"

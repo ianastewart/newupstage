@@ -429,10 +429,11 @@ class Production(models.Model):
         key = f"brooklands-miss-{self.pk}"
         if cached and cache.get(key):
             return ""
-        from scraper.scrape import find_brooklands_play
         try:
+            from scraper.scrape import find_brooklands_play
+
             found = find_brooklands_play(self.title)
-        except Exception:  # the site being down must not break the page; try again soon
+        except Exception:  # the site being down (or the scraper unavailable) must not break the page; try again soon
             if cached:
                 cache.set(key, True, self.LOOKUP_RETRY)
             return ""
