@@ -266,6 +266,15 @@ class Block(models.Model):
     text_colour = models.CharField(
         max_length=7, blank=True, validators=[hex_colour], help_text="#rrggbb; leave blank for the theme's colour."
     )
+    title_colour = models.CharField(
+        max_length=7, blank=True, validators=[hex_colour],
+        help_text="#rrggbb; the colour of the title and subtitle. Leave blank to use the text colour.",
+    )
+    title_background = models.CharField(
+        max_length=7, blank=True, validators=[hex_colour],
+        help_text="#rrggbb; a background behind the title and subtitle. Leave blank for none "
+                  "(a widescreen banner then uses the block's own background).",
+    )
     image = models.ForeignKey(
         "backstage.Image", null=True, blank=True, on_delete=models.SET_NULL, related_name="blocks"
     )
@@ -295,6 +304,11 @@ class Block(models.Model):
     centre_heading = models.BooleanField(
         "Centre the title and subtitle", default=False,
         help_text="The title and subtitle are centred instead of at the left.",
+    )
+    widescreen_banner = models.BooleanField(
+        "Widescreen banner", default=False,
+        help_text="The title (and subtitle) is shown as a band across the full width of the screen, in the block's "
+                  "background colour or gradient and its text colour, with the rest of the block below it.",
     )
     full_width = models.BooleanField(
         "Full width", default=False,

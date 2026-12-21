@@ -35,6 +35,7 @@
             {{ form.anchor.as_field_group }}
           </div>
           <div data-for="text text_image image cast columns promotion diary auditions contact" class="-mt-2">{{ form.centre_heading.as_field_group }}</div>
+          <div data-for="text text_image image cast columns promotion diary auditions contact" class="-mt-2">{{ form.widescreen_banner.as_field_group }}</div>
           <div data-for="text" class="-mt-2">{{ form.full_width.as_field_group }}</div>
           <div data-for="text text_image hero_image split auditions diary contact">{{ form.text.as_field_group }}</div>
           <p class="text-xs opacity-70" data-for="hero_image">The text is optional: it is shown over the image, under the subtitle.</p>
@@ -67,6 +68,8 @@
             {{ form.background_colour_2.as_field_group }}
             {{ form.gradient_direction.as_field_group }}
             {{ form.text_colour.as_field_group }}
+            {{ form.title_colour.as_field_group }}
+            {{ form.title_background.as_field_group }}
           </div>
         </div>
       </div>

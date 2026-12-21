@@ -63,3 +63,19 @@
   src: url('../fonts/lato-normal-700-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+/* Marcellus (SIL Open Font License), self-hosted: the file is in ../fonts. One weight (regular), used for every title. */
+@font-face {
+  font-family: 'Marcellus';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/marcellus-normal-400.ttf') format('truetype');
+}
+/* Titles. Marcellus has no bold, so the weight is forced to 400 (beating the font-bold class) and the browser must not fake a bold. */
+h1, h2, h3, h4 {
+  font-family: 'Marcellus', Georgia, 'Times New Roman', serif;
+  font-weight: 400 !important;
+  font-synthesis: none;
+  letter-spacing: 0.03em;
+}

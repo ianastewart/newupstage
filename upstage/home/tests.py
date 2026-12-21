@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from django.template.loader import render_to_string
 from accounts.testing import backstage_user
+from django.conf import settings
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -210,7 +211,7 @@ class ColourSwatchTests(TestCase):
         for url, fields in (
             (reverse("page-create"), 1),
             (reverse("page-edit", args=[page.pk]), 1),
-            (reverse("block-create", args=[page.pk]), 3),  # background, gradient and text colours
+            (reverse("block-create", args=[page.pk]), 5),  # background, gradient, text, title and title background colours
         ):
             response = self.client.get(url)
             # One attribute per colour field, plus the script's own selector.
@@ -819,6 +820,38 @@ class AuditionsBlockTests(TestCase):
         self.assertContains(response, "Esher Theatre")
         self.assertNotContains(response, "Later Play")  # just this production
         self.assertContains(response, "All auditions")
+
+    def test_stage_shows_come_before_radio_plays_each_soonest_first(self):
+        from home.auditions import upcoming_auditions
+
+        Production.objects.filter(pk=self.later.pk).update(type=Production.ProductionType.STAGE)  # 40 days away
+        Production.objects.filter(pk=self.no_image.pk).update(type=Production.ProductionType.STAGE)  # 30 days away
+        titles = [production.title for production in upcoming_auditions()]
+        self.assertEqual(titles[:2], ["No Image Play", "Later Play"])  # stage shows, soonest first
+        self.assertEqual(titles[2:], ["Soon Play", "Past And Future"])  # then radio plays, soonest first
+
+    def test_both_auditions_pages_list_stage_shows_first(self):
+        Production.objects.filter(pk=self.later.pk).update(type=Production.ProductionType.STAGE)
+        self.client.force_login(self.user)
+        for name in ("auditions", "backstage-auditions"):
+            html = self.client.get(reverse(name)).content.decode()
+            self.assertLess(html.index("Later Play"), html.index("Soon Play"), name)
+
+    def test_the_audition_events_description_comes_before_the_blocks_text(self):
+        from backstage.models import Event
+        from home.models import Block
+
+        Block.objects.create(name="Audition", block_type="text", text="<p>We are looking for four actors.</p>")
+        Event.objects.filter(productions=self.soon).update(description="Bring a short\nreading.")
+        html = self.client.get(reverse("audition-detail", args=[self.soon.pk])).content.decode()
+        self.assertEqual(html.count("Bring a short"), 1)  # two dates, one event: said once
+        self.assertIn("Bring a short<br>reading.", html)
+        self.assertLess(html.index("Bring a short"), html.index("We are looking for four actors."))
+
+    def test_an_event_with_no_description_adds_nothing(self):
+        from home.auditions import audition_view, upcoming_auditions
+
+        self.assertEqual(audition_view(upcoming_auditions(self.soon.pk)[0])["descriptions"], [])
 
     def test_a_venue_with_an_address_is_a_link_to_a_popup_with_it(self):
         from backstage.models import Venue
@@ -2792,6 +2825,87 @@ class CentreHeadingTests(TestCase):
         self.assertNotIn("text-center", self.render(False))
 
 
+class WidescreenBannerTests(TestCase):
+    """A block's title can be a band across the whole screen, in the block's gradient and text colours."""
+
+    def render(self, public_page=True, **fields):
+        from home.models import Block
+
+        block = Block.objects.create(name="T", block_type="text", title="Hello", subtitle="There", **fields)
+        return render_to_string("home/blocks/_heading.html", {"block": block, "public_page": public_page})
+
+    def test_a_banner_runs_the_full_width_in_the_blocks_colours(self):
+        html = self.render(
+            widescreen_banner=True, background_colour="#112233", background_colour_2="#445566", text_colour="#ffeedd"
+        )
+        self.assertIn("data-widescreen-banner", html)
+        self.assertIn("full-bleed", html)
+        self.assertIn("linear-gradient(to bottom, #112233, #445566)", html)
+        self.assertIn("color: #ffeedd", html)
+        self.assertIn("Hello", html)
+        self.assertIn("There", html)
+
+    def test_the_title_colour_and_background_win_in_a_banner(self):
+        html = self.render(
+            widescreen_banner=True, background_colour="#112233", text_colour="#ffeedd",
+            title_colour="#abcdef", title_background="#123456",
+        )
+        self.assertIn("background-color: #123456", html)
+        self.assertNotIn("#112233", html)
+        self.assertIn("color: #abcdef", html)
+        self.assertNotIn("#ffeedd", html)
+
+    def test_a_plain_title_can_have_its_own_colour_and_background(self):
+        html = self.render(title_colour="#abcdef", title_background="#123456")
+        self.assertIn("background-color: #123456; color: #abcdef;", html)
+        self.assertIn("rounded-box", html)
+        plain = self.render()
+        self.assertNotIn("style=", plain)
+
+    def test_the_form_shows_each_colour_with_a_change_button(self):
+        from accounts.models import CustomUser
+        from home.models import WebPage
+
+        self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
+        page = WebPage.objects.create(title="About", slug="about")
+        response = self.client.get(reverse("block-create", args=[page.pk]))
+        for name in ("background_colour", "background_colour_2", "text_colour", "title_colour", "title_background"):
+            self.assertContains(response, f'name="{name}"')
+        self.assertContains(response, "data-modal", count=6)  # the five fields, plus the script's own test
+
+    def test_without_a_colour_the_banner_uses_the_theme_colour(self):
+        html = self.render(widescreen_banner=True)
+        self.assertIn("bg-base-200", html)
+
+    def test_it_is_off_unless_ticked_and_only_on_a_public_page(self):
+        self.assertNotIn("data-widescreen-banner", self.render(widescreen_banner=False))
+        self.assertNotIn("data-widescreen-banner", self.render(public_page=False, widescreen_banner=True))
+        self.assertIn("Hello", self.render(public_page=False, widescreen_banner=True))  # still shows the title
+
+    def test_the_banner_can_be_centred(self):
+        self.assertIn("text-center", self.render(widescreen_banner=True, centre_heading=True))
+        self.assertNotIn("text-center", self.render(widescreen_banner=True, centre_heading=False))
+
+    def test_the_form_has_the_box_after_centre_the_title(self):
+        from django.urls import reverse
+        from home.models import WebPage
+
+        page = WebPage.objects.create(title="P", slug="p")
+        self.client.force_login(backstage_user("m", "m@example.com", "a-Long-pa55word!"))
+        html = self.client.get(reverse("block-create", args=[page.pk])).content.decode()
+        self.assertIn("Widescreen banner", html)
+        self.assertLess(html.index('name="centre_heading"'), html.index('name="widescreen_banner"'))
+
+    def test_a_public_page_draws_the_banner(self):
+        from home.models import Block, PageBlock, WebPage
+
+        page = WebPage.objects.create(title="Banner", slug="banner")
+        block = Block.objects.create(name="B", block_type="text", title="Big title", widescreen_banner=True)
+        PageBlock.objects.create(page=page, block=block, position=1)
+        response = self.client.get(reverse("webpage", args=["banner"]))
+        self.assertContains(response, "data-widescreen-banner")
+
+
 class CentreHeadingFormTests(TestCase):
     """The block form offers the centre-heading tick box."""
 
@@ -3362,3 +3476,15 @@ class ErrorPageTests(TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertContains(response, "Something went wrong", status_code=500)
         self.assertNotContains(response, "boom", status_code=500)  # no detail leaks to visitors
+
+
+class TitleFontTests(TestCase):
+    def test_titles_use_the_self_hosted_font_and_nothing_goes_to_google(self):
+        html = self.client.get(reverse("auditions")).content.decode()
+        self.assertNotIn("fonts.googleapis.com", html)
+        self.assertIn("fonts/marcellus-normal-400.ttf", html)
+        css = (settings.BASE_DIR / "backstage/static/css/fonts.css").read_text(encoding="utf-8")
+        self.assertIn("font-family: 'Marcellus'", css)
+        self.assertIn("font-weight: 400 !important", css)
+        self.assertIn("letter-spacing: 0.03em", css)
+        self.assertTrue((settings.BASE_DIR / "backstage/static/fonts/marcellus-normal-400.ttf").is_file())

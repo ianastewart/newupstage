@@ -117,6 +117,13 @@
         </div>
       </div>
 
+      {# What the audition event itself says, before the Audition block's text ("We are looking for ..."). #}
+      {% if view.descriptions %}
+        <div class="space-y-2 text-base">
+          {% for description in view.descriptions %}{{ description|linebreaks }}{% endfor %}
+        </div>
+      {% endif %}
+
       {% if view.block.text %}
         {# Just the Audition block's text (no title or box), larger, leading into the characters. #}
         <div class="text-xl">

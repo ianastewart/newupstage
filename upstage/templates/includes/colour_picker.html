@@ -1,4 +1,4 @@
-{# The colour picker used for every colour setting. Mark a text input data-swatches: it gets a top line (current colour, hex code, clear X unless data-required, and for staff Save to palette) and two rows of 8 small swatches: the fixed palette (colour_palette), then the saved colours (colour_saved: the 8 places of the palette Background 1, which staff overwrite with Save to palette). #}
+{# The colour picker used for every colour setting. Mark a text input data-swatches (and data-modal, to show only the colour and a Change button, with the choices in a pop-up window): it gets a top line (current colour, hex code, clear X unless data-required, and for staff Save to palette) and two rows of 8 small swatches: the fixed palette (colour_palette), then the saved colours (colour_saved: the 8 places of the palette Background 1, which staff overwrite with Save to palette). #}
 <script id="colour-palette" type="application/json">[{% for name, hex in colour_palette %}["{{ name|escapejs }}", "{{ hex|escapejs }}"]{% if not forloop.last %},{% endif %}{% endfor %}]</script>
 <script id="colour-saved" type="application/json">[{% for slot in colour_saved %}{% if slot %}["{{ slot.0|escapejs }}", "{{ slot.1|escapejs }}"]{% else %}null{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}]</script>
 <script>
@@ -9,17 +9,56 @@
     const pickers = [];  // each picker's way of drawing itself again after a colour is saved
     const csrf = () => (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
     const isHex = (value) => /^#[0-9a-f]{6}$/.test(value);
-    const SWATCH = 'size-5 rounded border text-[10px] leading-none transition ring-offset-1 ring-offset-base-100 focus:outline-none focus-visible:ring-2 ring-primary';
 
     document.querySelectorAll('input[data-swatches]').forEach((input) => {
       const required = input.hasAttribute('data-required');
+      const modal = input.hasAttribute('data-modal');  // the choices are in a pop-up window, opened by a Change button
+      const SWATCH = `${modal ? 'size-7' : 'size-5'} rounded border text-[10px] leading-none transition ring-offset-1 ring-offset-base-100 focus:outline-none focus-visible:ring-2 ring-primary`;
       let choosing = false;  // Save to palette was pressed: the next click picks the saved box to overwrite
 
       const line = document.createElement('div');
       line.className = 'flex flex-wrap items-center gap-2';
       input.classList.remove('w-full');
       input.classList.add('w-28');
-      input.insertAdjacentElement('beforebegin', line);
+      let box, summary, preview, shown, dialog;
+      if (modal) {
+        // What shows on the page: the colour, its code and a button; the rest is in the dialog.
+        const host = document.createElement('div');
+        input.insertAdjacentElement('beforebegin', host);
+        summary = document.createElement('div');
+        summary.className = 'flex flex-wrap items-center gap-2';
+        preview = document.createElement('button');
+        preview.type = 'button';
+        preview.className = 'h-8 w-10 shrink-0 rounded border border-base-content/30';
+        shown = document.createElement('span');
+        shown.className = 'font-mono text-sm';
+        const change = document.createElement('button');
+        change.type = 'button';
+        change.className = 'btn btn-outline btn-sm';
+        change.textContent = 'Change';
+        change.setAttribute('aria-haspopup', 'dialog');
+        summary.append(preview, shown, change);
+        dialog = document.createElement('dialog');
+        dialog.className = 'modal';
+        box = document.createElement('div');
+        box.className = 'modal-box max-w-md';
+        const label = input.id && document.querySelector(`label[for="${input.id}"]`);
+        const heading = document.createElement('h3');
+        heading.className = 'mb-3 text-lg font-bold';
+        heading.textContent = label ? label.textContent.trim() : 'Choose a colour';
+        box.append(heading, line);
+        dialog.appendChild(box);
+        host.append(summary, dialog);
+        const open = () => dialog.showModal();
+        preview.addEventListener('click', open);
+        change.addEventListener('click', open);
+        dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });  // the dark area outside
+        input.addEventListener('keydown', (event) => {  // Enter closes the dialog; it must not send the whole form
+          if (event.key === 'Enter') { event.preventDefault(); dialog.close(); }
+        });
+      } else {
+        input.insertAdjacentElement('beforebegin', line);
+      }
       const wrap = document.createElement('div');
       wrap.className = 'mt-2 space-y-1.5';
       const top = document.createElement('div');
@@ -81,6 +120,13 @@
           b.setAttribute('aria-pressed', on);
         });
         if (isHex(now)) chooser.value = now;
+        if (modal) {
+          preview.style.backgroundColor = isHex(now) ? now : '';
+          preview.classList.toggle('border-dashed', !isHex(now));
+          preview.title = preview.ariaLabel = isHex(now) ? `Colour ${now}: click to change` : "Theme's colour: click to change";
+          shown.textContent = isHex(now) ? now : "Theme's colour";
+          shown.classList.toggle('opacity-60', !isHex(now));
+        }
         chooser.classList.toggle('opacity-30', !isHex(now));  // no colour chosen: the theme's
       };
       const render = () => {
@@ -151,6 +197,17 @@
       input.addEventListener('input', mark);
       pickers.push(render);
       line.insertAdjacentElement('afterend', wrap);
+      if (modal) {
+        const actions = document.createElement('div');
+        actions.className = 'modal-action';
+        const done = document.createElement('button');
+        done.type = 'button';
+        done.className = 'btn btn-primary btn-sm';
+        done.textContent = 'Done';
+        done.addEventListener('click', () => dialog.close());
+        actions.appendChild(done);
+        box.appendChild(actions);
+      }
       render();
     });
   })();

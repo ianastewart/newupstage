@@ -18,17 +18,20 @@ class BlockForm(forms.ModelForm):
     class Meta:
         model = Block
         fields = [
-            "name", "block_type", "title", "subtitle", "anchor", "text", "people", "diary_shows", "production", "image", "url", "image_size", "layout", "separate_columns", "equal_height", "flush_images", "match_image_heights", "title_above", "centre_heading", "full_width", "fade_in_seconds",
-            "background_colour", "background_colour_2", "gradient_direction", "text_colour",
+            "name", "block_type", "title", "subtitle", "anchor", "text", "people", "diary_shows", "production", "image", "url", "image_size", "layout", "separate_columns", "equal_height", "flush_images", "match_image_heights", "title_above", "centre_heading", "widescreen_banner", "full_width", "fade_in_seconds",
+            "background_colour", "background_colour_2", "gradient_direction", "text_colour", "title_colour", "title_background",
         ]
         widgets = {
             "text": RichTextWidget(attrs={"rows": 10, "data-tools": "bold underline italic bullist numlist indent outdent alignleft aligncenter alignright justify link unlink undo redo"}),
             # Plain text rather than a colour picker, which can't be left blank (blank = theme colour); swatches fill it in.
-            "background_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": ""}),
+            # data-modal: the form shows the colour and a Change button; the choices are in a pop-up window.
+            "background_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
             "url": forms.TextInput(attrs={"placeholder": "https://... or /page/about/"}),
             "fade_in_seconds": forms.NumberInput(attrs={"min": 0, "max": 30, "step": "0.5"}),
-            "background_colour_2": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": ""}),
-            "text_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": ""}),
+            "background_colour_2": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
+            "text_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
+            "title_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
+            "title_background": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
         }
 
     def clean_gradient_direction(self):

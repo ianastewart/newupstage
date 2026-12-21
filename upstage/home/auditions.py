@@ -1,5 +1,5 @@
 """Productions with an audition still to come: the auditions pages and the auditions block both use these."""
-from django.db.models import Min, Prefetch, Q
+from django.db.models import Case, IntegerField, Min, Prefetch, Q, Value, When
 from django.utils import timezone
 
 from backstage.models import Event, EventDateTime, Production
@@ -9,7 +9,8 @@ from .models import Block
 
 def upcoming_auditions(production_id=None):
     """
-    The productions that have an audition event with a date still to come, soonest first. Each has
+    The productions that have an audition event with a date still to come: stage shows first, then the rest (radio plays
+    and so on), each group soonest first. Each has
     `audition_dates`: its upcoming audition dates, soonest first, as EventDateTimes (each with its event and venue), and
     `audition_days`: the days those fall on, each once (two audition times on one day are one day).
     With `production_id`, only that production (or nothing if it has no audition to come).
@@ -18,7 +19,12 @@ def upcoming_auditions(production_id=None):
     upcoming = Q(events__event_type=Event.EventType.AUDITION, events__datetimes__datetime__gte=now)
     productions = (
         Production.objects.filter(upcoming)
-        .annotate(next_audition=Min("events__datetimes__datetime", filter=upcoming))
+        .annotate(
+            next_audition=Min("events__datetimes__datetime", filter=upcoming),
+            stage_first=Case(
+                When(type=Production.ProductionType.STAGE, then=Value(0)), default=Value(1), output_field=IntegerField()
+            ),
+        )
         .prefetch_related(
             "images__image",
             "team__person",
@@ -31,7 +37,7 @@ def upcoming_auditions(production_id=None):
                 to_attr="audition_events",
             ),
         )
-        .order_by("next_audition", "title")
+        .order_by("stage_first", "next_audition", "title")
     )
     if production_id is not None:
         productions = productions.filter(pk=production_id)
@@ -62,6 +68,10 @@ def audition_view(production):
         "production": production,
         "block": audition_block(production),
         "dates": production.audition_dates,
+        # What the audition event(s) say about themselves, each once, shown before the Audition block's text.
+        "descriptions": list(dict.fromkeys(
+            d.event.description.strip() for d in production.audition_dates if d.event.description.strip()
+        )),
         "characters": production.cast.order_by("id"),
         "writers": [m.person for m in production.team.all() if m.role.name == "Writer"],
         "directors": [m.person for m in production.team.all() if m.role.name == "Director"],
