@@ -56,6 +56,12 @@ h1, h2 {
   font-weight: 600 !important;
   letter-spacing: 0;
 }
+/* The title of a column in a columns block is Source Sans 3 SemiBold too, though it is an h3. */
+[data-column-title] {
+  font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
 /* ...except the title of a production, which stays Marcellus (an attribute selector beats the h1, h2 rule above). */
 [data-production-title] {
   font-family: 'Marcellus', Georgia, 'Times New Roman', serif;

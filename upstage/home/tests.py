@@ -3647,6 +3647,7 @@ class TitleFontTests(TestCase):
         self.assertIn("font-weight: 600 !important", css)
         self.assertIn("h1, h2 {\n  font-family: 'Source Sans 3'", css)  # main titles
         self.assertIn("[data-production-title] {\n  font-family: 'Marcellus'", css)  # except a production's own title
+        self.assertIn("[data-column-title] {\n  font-family: 'Source Sans 3'", css)  # and a column's title, though it is an h3
         for name in ("normal-400", "normal-600", "normal-700", "italic-400", "italic-700"):
             self.assertTrue((settings.BASE_DIR / f"backstage/static/fonts/source-sans-3-{name}.woff2").is_file(), name)
         self.assertEqual(list((settings.BASE_DIR / "backstage/static/fonts").glob("lato-*")), [])
