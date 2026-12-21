@@ -25,7 +25,7 @@
     {# Cards about 20% wider than the old five-across grid: fewer to a row on a big screen, still two on a phone. #}
     <div class="flex flex-wrap justify-center gap-3">
       {% for production in productions %}
-        <a href="{% url 'public-production' production.pk %}" class="card w-[calc(50%-0.375rem)] bg-base-200 shadow-sm transition hover:shadow-md sm:w-[227px] md:w-[240px] lg:w-[253px]">
+        <a href="{% url 'public-production' production.pk %}" class="card w-[calc(50%-0.375rem)] bg-base-300 shadow-sm transition hover:shadow-md sm:w-[227px] md:w-[240px] lg:w-[253px]">
           <figure class="aspect-square w-full items-center justify-center bg-base-300">
             {% with cover=production.default_image %}
               {% if cover %}

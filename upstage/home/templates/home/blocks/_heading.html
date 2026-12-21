@@ -1,18 +1,20 @@
 {# The block's title (for a cast list, the production's title if none is set) and subtitle. Used at the top of every block. #}
 {# Title colour and title background: the colour of the title and subtitle (else the block's text colour), and a background behind them. #}
-{# Widescreen banner (on a public page): the title and subtitle are a band across the whole screen, in the title background (else the block's background colour or gradient) and the title colour (else the text colour); the rest of the block follows below it. #}
+{# Widescreen banner (on a public page): the title is a band across the whole screen (the subtitle is not in it: it is the first line of the content under it), in the title background (else the block's background colour or gradient); with "Title gradient" ticked it fades to black at the sides where the screen is wider than the content (see Block.banner_css) and the title colour (else the text colour); the rest of the block follows below it. #}
 {% with heading=block.heading %}
   {% if heading or block.subtitle %}
     {% if block.widescreen_banner and public_page %}
-      <header class="full-bleed -mt-6 mb-6 py-3{% if not block.title_background and not block.background_colour %} bg-base-200{% endif %}" style="{% if block.title_background %}background-color: {{ block.title_background }};{% else %}{{ block.background_css }}{% endif %}{% if block.title_colour %} color: {{ block.title_colour }};{% elif block.text_colour %} color: {{ block.text_colour }};{% endif %}" data-widescreen-banner>
+      {% if heading %}
+      <header class="full-bleed -mt-6 mb-6 py-3{% if not block.title_background and not block.background_colour %} bg-base-200{% endif %}" style="{{ block.banner_css }}{% if block.title_colour %} color: {{ block.title_colour }};{% elif block.text_colour %} color: {{ block.text_colour }};{% endif %}" data-widescreen-banner>
         <div class="mx-auto max-w-6xl px-6{% if block.centre_heading %} text-center{% endif %}">
-          {% if heading %}<h2 class="text-4xl font-bold">{{ heading }}</h2>{% endif %}
-          {% if block.subtitle %}<p class="mt-1 text-xl opacity-80">{{ block.subtitle }}</p>{% endif %}
+          <h2 data-block-title class="text-4xl font-bold">{{ heading }}</h2>
         </div>
       </header>
+      {% endif %}
+      {% if block.subtitle %}<p class="mb-6 text-xl opacity-80{% if block.centre_heading %} text-center{% endif %}">{{ block.subtitle }}</p>{% endif %}
     {% else %}
     <header class="{% if not tight or block.subtitle %}mb-6{% endif %}{% if block.centre_heading %} text-center{% endif %}{% if block.title_background %} rounded-box px-6 py-4{% endif %}"{% if block.title_background or block.title_colour %} style="{% if block.title_background %}background-color: {{ block.title_background }};{% endif %}{% if block.title_colour %} color: {{ block.title_colour }};{% endif %}"{% endif %}>
-      {% if heading %}<h2 class="text-3xl font-bold">{{ heading }}</h2>{% endif %}
+      {% if heading %}<h2 data-block-title class="text-3xl font-bold">{{ heading }}</h2>{% endif %}
       {% if block.subtitle %}<p class="mt-1 text-lg opacity-80">{{ block.subtitle }}</p>{% endif %}
     </header>
     {% endif %}

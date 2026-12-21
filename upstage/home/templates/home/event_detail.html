@@ -9,7 +9,7 @@
       <div class="card-body gap-6">
         <header>
           <p class="text-sm font-semibold uppercase tracking-wide opacity-70">{{ event.get_event_type_display }}</p>
-          <h1 class="text-3xl font-bold">{{ production.title }}</h1>
+          <h1 data-production-title class="text-3xl font-bold">{{ production.title }}</h1>
           {% if production.strap_line %}<p class="mt-1 text-lg italic opacity-80">{{ production.strap_line }}</p>{% endif %}
         </header>
         <div class="flex flex-wrap items-start gap-6">

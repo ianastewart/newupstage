@@ -12,7 +12,7 @@
         {% endwith %}
         <div class="min-w-0 space-y-4 text-center md:col-start-2">
           <header>
-            <h2 class="text-3xl font-bold">{{ production.title }}</h2>
+            <h2 data-production-title class="text-3xl font-bold">{{ production.title }}</h2>
             {% if view.writers or view.directors %}
               <p class="mt-2 text-sm">
                 {% if view.writers and view.directors and view.writers == view.directors %}

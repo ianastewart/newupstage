@@ -14,15 +14,19 @@ class WebPageForm(forms.ModelForm):
         help_texts = {"slug": "Used in the page's address: /page/<slug>/. Letters, numbers and hyphens."}
 
 
+# One set of editor icons for every rich-text box in a block (the block's text, which hero image blocks use, and each column's text).
+BLOCK_TEXT_TOOLS = "bold underline italic bullist numlist indent outdent alignleft aligncenter alignright justify link unlink undo redo"
+
+
 class BlockForm(forms.ModelForm):
     class Meta:
         model = Block
         fields = [
-            "name", "block_type", "title", "subtitle", "anchor", "text", "people", "diary_shows", "production", "image", "url", "image_size", "layout", "separate_columns", "equal_height", "flush_images", "match_image_heights", "title_above", "centre_heading", "widescreen_banner", "border", "full_width", "fade_in_seconds",
-            "background_colour", "background_colour_2", "gradient_direction", "text_colour", "title_colour", "title_background",
+            "name", "block_type", "title", "subtitle", "anchor", "text", "people", "diary_shows", "production", "image", "url", "image_size", "layout", "separate_columns", "equal_height", "flush_images", "match_image_heights", "title_above", "centre_heading", "widescreen_banner", "title_gradient", "border", "full_width", "fade_in_seconds",
+            "background_colour", "background_colour_2", "gradient_direction", "text_colour", "title_colour", "title_background", "card_background",
         ]
         widgets = {
-            "text": RichTextWidget(attrs={"rows": 10, "data-tools": "bold underline italic bullist numlist indent outdent alignleft aligncenter alignright justify link unlink undo redo"}),
+            "text": RichTextWidget(attrs={"rows": 10, "data-tools": BLOCK_TEXT_TOOLS}),
             # Plain text rather than a colour picker, which can't be left blank (blank = theme colour); swatches fill it in.
             # data-modal: the form shows the colour and a Change button; the choices are in a pop-up window.
             "background_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
@@ -32,6 +36,7 @@ class BlockForm(forms.ModelForm):
             "text_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
             "title_colour": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
             "title_background": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
+            "card_background": forms.TextInput(attrs={"placeholder": "#rrggbb", "data-swatches": "", "data-modal": ""}),
         }
 
     def clean_gradient_direction(self):
@@ -72,7 +77,7 @@ class BlockColumnForm(forms.ModelForm):
         model = BlockColumn
         fields = ["title", "image", "text", "url", "button_text", "button_url"]
         widgets = {
-            "text": RichTextWidget(attrs={"rows": 6}),
+            "text": RichTextWidget(attrs={"rows": 6, "data-tools": BLOCK_TEXT_TOOLS}),
             "url": forms.TextInput(attrs={"placeholder": "https://... or /page/about/"}),
             "button_url": forms.TextInput(attrs={"placeholder": "#anchor, /page/about/ or https://..."}),
         }

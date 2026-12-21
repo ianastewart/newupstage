@@ -447,8 +447,9 @@ def radio_archive(request):
         plays = plays.distinct()
     plays = list(plays)
     # Plays with a broadcast still to come are shown in full above the archive, and are not in it.
-    wanted = {play.pk for play in plays}
-    coming_soon = [production for production in diary_productions(["upcoming_radio"]) if production.pk in wanted]
+    # (the plays themselves are shown, as they have the broadcast date and image the tiles need; soonest broadcast first)
+    by_pk = {play.pk: play for play in plays}
+    coming_soon = [by_pk[production.pk] for production in diary_productions(["upcoming_radio"]) if production.pk in by_pk]
     shown_above = {production.pk for production in coming_soon}
     return render(request, "home/radio_archive.html", {
         "plays": [play for play in plays if play.pk not in shown_above],

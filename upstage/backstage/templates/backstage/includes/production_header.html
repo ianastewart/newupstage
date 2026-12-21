@@ -2,7 +2,7 @@
   {# Back to the list of this production's type. #}
   <a href="{% url 'production-list' %}?type={{ production.type }}" class="btn btn-ghost btn-sm">← {{ production.type_list_title }}</a>
 </div>
-<h1 class="mb-4 text-3xl font-bold">{{ production }}</h1>
+<h1 data-production-title class="mb-4 text-3xl font-bold">{{ production }}</h1>
 <div role="tablist" class="tabs tabs-border mb-6">
   <a role="tab" href="{% url 'production-detail' production.pk %}" class="tab{% if active == 'details' %} tab-active{% endif %}">Details</a>
   <a role="tab" href="{% url 'production-images' production.pk %}" class="tab{% if active == 'images' %} tab-active{% endif %}">Media</a>

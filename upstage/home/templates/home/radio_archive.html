@@ -6,22 +6,25 @@
 <div class="mx-auto max-w-6xl p-6">
   <h1 class="mb-6 text-center text-3xl font-bold">Radio plays</h1>
 
-  {# The search box shares a line with the first heading below the title (they wrap on a narrow screen). #}
+  {# The first heading below the title is centred, with the search box at the right of its line (the box goes under the heading on a narrow screen). #}
   {% if coming_soon %}
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <h2 class="text-3xl font-bold">Coming soon</h2>
-      {% include "home/_radio_search.html" %}
+    <div class="mb-6 grid items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
+      <div class="hidden sm:block"></div>
+      <h2 class="text-center text-3xl font-bold">Coming soon</h2>
+      <div class="sm:justify-self-end">{% include "home/_radio_search.html" %}</div>
     </div>
-    <ul class="mb-10 space-y-4">
-      {% for production in coming_soon %}
-        {% include "home/_diary_card.html" %}
+    {# The same tiles as the archive below, but with the full broadcast date. #}
+    <div class="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+      {% for play in coming_soon %}
+        {% include "home/_radio_tile.html" with date_format="l j F Y" %}
       {% endfor %}
-    </ul>
-    <h2 class="mb-6 text-3xl font-bold">Radio archive</h2>
+    </div>
+    <h2 class="mb-6 text-center text-3xl font-bold">Radio archive</h2>
   {% else %}
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <h2 class="text-3xl font-bold">Radio archive</h2>
-      {% include "home/_radio_search.html" %}
+    <div class="mb-6 grid items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
+      <div class="hidden sm:block"></div>
+      <h2 class="text-center text-3xl font-bold">Radio archive</h2>
+      <div class="sm:justify-self-end">{% include "home/_radio_search.html" %}</div>
     </div>
   {% endif %}
 
@@ -32,19 +35,7 @@
   {% elif plays %}
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {% for play in plays %}
-        <a href="{% url 'public-production' play.pk %}" class="card bg-base-200 shadow-sm transition hover:shadow-md">
-          <figure class="aspect-square w-full items-center justify-center bg-base-300">
-            {% with cover=play.default_image %}
-              {% if cover %}
-                <img src="{{ cover.image.image.url }}" alt="{{ play.title }}" loading="lazy" class="max-h-full max-w-full object-contain" />
-              {% endif %}
-            {% endwith %}
-          </figure>
-          <div class="card-body gap-1 p-3">
-            {% if play.broadcast_at %}<p class="text-center text-sm opacity-70">{{ play.broadcast_at|date:"F Y" }}</p>{% endif %}
-            <p class="text-center font-semibold">{{ play.title }}</p>
-          </div>
-        </a>
+        {% include "home/_radio_tile.html" with date_format="F Y" %}
       {% endfor %}
     </div>
   {% endif %}

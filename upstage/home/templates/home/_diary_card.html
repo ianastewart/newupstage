@@ -1,6 +1,7 @@
 {# One production as a card of three columns (image, title, event details): the diary block's entries, also the radio archive's coming soon. Needs `production` from diary_productions. #}
+  {# With the block's Card background set (`block`; the radio archive has none), the card is that colour, else the usual dark purple. #}
   {# With the diary block's Border ticked (`block`; the radio archive has none), each card has a border of its own. #}
-  <li class="grid items-center gap-4 rounded-box bg-[#14061f] p-4 text-white shadow-sm md:grid-cols-3{% if block.border %} border-2 border-solid{% endif %}"{% if block.border %} style="{{ block.border_css }}"{% endif %}>
+  <li class="grid items-center gap-4 rounded-box{% if not block.card_background %} bg-[#14061f]{% endif %} p-4 text-white shadow-sm md:grid-cols-3{% if block.border %} border-2 border-solid{% endif %}"{% if block.card_background or block.border %} style="{% if block.card_background %}background-color: {{ block.card_background }};{% endif %}{% if block.border %}{{ block.border_css }}{% endif %}"{% endif %}>
     {# Column 1: the image (an empty column if there is none, so the other columns still line up). It and the title link to the production's page. #}
     <div>
       {% with cover=production.default_image %}

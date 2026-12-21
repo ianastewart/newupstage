@@ -1,67 +1,38 @@
-/* Lato (SIL Open Font License), self-hosted: the files are in ../fonts. Latin and Latin Extended, normal and italic, 400 and 700. */
+/* Source Sans 3 (SIL Open Font License), self-hosted: the files are in ../fonts. Latin and Latin Extended, normal 400, 600 and 700 and italic 400 and 700. */
 @font-face {
-  font-family: 'Lato';
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url('../fonts/lato-italic-400-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Lato';
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url('../fonts/lato-italic-400-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Lato';
-  font-style: italic;
-  font-weight: 700;
-  font-display: swap;
-  src: url('../fonts/lato-italic-700-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Lato';
-  font-style: italic;
-  font-weight: 700;
-  font-display: swap;
-  src: url('../fonts/lato-italic-700-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Lato';
+  font-family: 'Source Sans 3';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../fonts/lato-normal-400-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  src: url('../fonts/source-sans-3-normal-400.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Lato';
+  font-family: 'Source Sans 3';
   font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/source-sans-3-normal-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/source-sans-3-normal-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: italic;
   font-weight: 400;
   font-display: swap;
-  src: url('../fonts/lato-normal-400-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  src: url('../fonts/source-sans-3-italic-400.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Lato';
-  font-style: normal;
+  font-family: 'Source Sans 3';
+  font-style: italic;
   font-weight: 700;
   font-display: swap;
-  src: url('../fonts/lato-normal-700-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Lato';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url('../fonts/lato-normal-700-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  src: url('../fonts/source-sans-3-italic-700.woff2') format('woff2');
 }
 
 /* Marcellus (SIL Open Font License), self-hosted: the file is in ../fonts. One weight (regular), used for every title. */
@@ -72,10 +43,22 @@
   font-display: swap;
   src: url('../fonts/marcellus-normal-400.ttf') format('truetype');
 }
-/* Titles. Marcellus has no bold, so the weight is forced to 400 (beating the font-bold class) and the browser must not fake a bold. */
-h1, h2, h3, h4 {
+/* Smaller titles (h3, h4) and the title of a production are Marcellus. It has no bold, so the weight is forced to 400 (beating the font-bold class) and the browser must not fake a bold. */
+h1, h2, h3, h4, [data-production-title] {
   font-family: 'Marcellus', Georgia, 'Times New Roman', serif;
   font-weight: 400 !important;
   font-synthesis: none;
+  letter-spacing: 0.03em;
+}
+/* Main titles (h1, h2) are Source Sans 3 SemiBold, like the logo's lettering... */
+h1, h2 {
+  font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
+/* ...except the title of a production, which stays Marcellus (an attribute selector beats the h1, h2 rule above). */
+[data-production-title] {
+  font-family: 'Marcellus', Georgia, 'Times New Roman', serif;
+  font-weight: 400 !important;
   letter-spacing: 0.03em;
 }

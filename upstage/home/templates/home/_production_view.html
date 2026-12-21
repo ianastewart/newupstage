@@ -4,7 +4,7 @@
   {% if show.title or show.strap_line and production.strap_line or show.description and production.description %}
   <header class="text-center">
     {# Embedded in a page with its own heading (the stage shows' Coming soon), the title is a lower level heading. #}
-    {% if show.title %}{% if embedded %}<h2 class="text-3xl font-bold">{{ production.title }}</h2>{% else %}<h1 class="text-3xl font-bold">{{ production.title }}</h1>{% endif %}{% endif %}
+    {% if show.title %}{% if embedded %}<h2 data-production-title class="text-3xl font-bold">{{ production.title }}</h2>{% else %}<h1 data-production-title class="text-3xl font-bold">{{ production.title }}</h1>{% endif %}{% endif %}
     {% if show.strap_line and production.strap_line %}<p class="mt-1 text-lg italic opacity-80">{{ production.strap_line }}</p>{% endif %}
     {% if show.description and production.description %}<div class="mx-auto max-w-2xl">{{ production.description|linebreaks }}</div>{% endif %}
   </header>

@@ -276,6 +276,11 @@ class Block(models.Model):
         help_text="#rrggbb; a background behind the title and subtitle. Leave blank for none "
                   "(a widescreen banner then uses the block's own background).",
     )
+    card_background = models.CharField(
+        "Card background", max_length=7, blank=True, validators=[hex_colour],
+        help_text="#rrggbb; the background of each production's card in a diary or auditions block. Leave blank for "
+                  "the usual dark colour (the cards' text is white).",
+    )
     image = models.ForeignKey(
         "backstage.Image", null=True, blank=True, on_delete=models.SET_NULL, related_name="blocks"
     )
@@ -314,6 +319,11 @@ class Block(models.Model):
         "Widescreen banner", default=False,
         help_text="The title (and subtitle) is shown as a band across the full width of the screen, in the block's "
                   "background colour or gradient and its text colour, with the rest of the block below it.",
+    )
+    title_gradient = models.BooleanField(
+        "Title gradient", default=False,
+        help_text="Widescreen banner: the band keeps its colour across the width of the page's content and fades to black "
+                  "at the sides, where the screen is wider than that.",
     )
     full_width = models.BooleanField(
         "Full width", default=False,
@@ -423,6 +433,22 @@ class Block(models.Model):
         return (
             f"background-color: {self.background_colour}; "
             f"background-image: linear-gradient({direction}, {self.background_colour}, {self.background_colour_2});"
+        )
+
+    @property
+    def banner_css(self):
+        """
+        A widescreen banner's background: the title background, else the block's own colour or gradient. With
+        "Title gradient" ticked it is instead the title background (else the block's background colour, else the theme's
+        panel colour) across the width of the page's content (max-w-6xl, 72rem), fading to black at both sides only
+        where the screen is wider than that.
+        """
+        if not self.title_gradient:
+            return f"background-color: {self.title_background};" if self.title_background else self.background_css
+        centre = self.title_background or self.background_colour or "var(--color-base-200)"
+        return (
+            f"background-color: {centre}; background-image: linear-gradient(to right, #000000, "
+            f"{centre} calc(50% - 36rem), {centre} calc(50% + 36rem), #000000);"
         )
 
     @property

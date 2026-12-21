@@ -59,6 +59,24 @@ class RadioArchiveTests(TestCase):
         self.assertEqual(html.count('type="search"'), 1)
         self.assertLess(html.index("Soon Play"), html.index("New Play"))
 
+    def test_coming_soon_plays_are_tiles_like_the_archive_with_the_full_broadcast_date_soonest_first(self):
+        later = Production.objects.create(title="Later Play", published=True)
+        later_date = timezone.now() + timedelta(days=40)
+        later.set_broadcast(later_date)
+        soon = Production.objects.create(title="Soon Play", published=True)
+        soon_date = timezone.now() + timedelta(days=10)
+        soon.set_broadcast(soon_date)
+        response = self.client.get(reverse("radio-archive"))
+        self.assertEqual([play.title for play in response.context["coming_soon"]], ["Soon Play", "Later Play"])
+        html = response.content.decode()
+        self.assertNotIn("Broadcast on", html)  # not the diary cards
+        coming = html[html.index(">Coming soon</h2>"):html.index(">Radio archive</h2>")]
+        self.assertEqual(coming.count("data-radio-tile"), 2)  # the archive's tiles
+        self.assertIn(soon_date.strftime("%A ") + str(soon_date.day) + soon_date.strftime(" %B %Y"), coming)
+        self.assertIn(later_date.strftime("%A ") + str(later_date.day) + later_date.strftime(" %B %Y"), coming)
+        archive = html[html.index(">Radio archive</h2>"):]
+        self.assertNotIn(soon_date.strftime("%A "), archive)  # the archive keeps month and year only
+
     def test_no_coming_soon_heading_when_nothing_is_coming(self):
         response = self.client.get(reverse("radio-archive"))
         self.assertEqual(response.context["coming_soon"], [])
@@ -211,7 +229,7 @@ class ColourSwatchTests(TestCase):
         for url, fields in (
             (reverse("page-create"), 1),
             (reverse("page-edit", args=[page.pk]), 1),
-            (reverse("block-create", args=[page.pk]), 5),  # background, gradient, text, title and title background colours
+            (reverse("block-create", args=[page.pk]), 6),  # background, gradient, text, title, title background and card background colours
         ):
             response = self.client.get(url)
             # One attribute per colour field, plus the script's own selector.
@@ -759,6 +777,15 @@ class AuditionsBlockTests(TestCase):
         self.assertEqual(html.count(f'href="/auditions/{self.soon.pk}/"'), 4)  # its image, its title, and one for each of its two dates
         self.assertEqual(html.count(f'href="/auditions/{self.later.pk}/"'), 3)  # its image, its title and its date
         self.assertIn("max-h-40", html)  # a reduced size image
+
+    def test_the_card_background_colours_each_audition_else_the_usual_navy(self):
+        from django.template.loader import render_to_string
+
+        self.assertIn("bg-[#050b2a]", render_to_string(self.block.template, {"block": self.block}))
+        self.block.card_background = "#123456"
+        html = render_to_string(self.block.template, {"block": self.block})
+        self.assertIn('style="background-color: #123456;"', html)
+        self.assertNotIn("bg-[#050b2a]", html)
 
     def test_each_audition_is_a_card_of_three_columns(self):
         import re
@@ -1546,6 +1573,26 @@ class DiaryBlockTests(TestCase):
         self.assertEqual(html.count('style="border-color: #1a1a1a;"'), entries)
         section = html[html.index("<section"):html.index(">", html.index("<section"))]
         self.assertNotIn("border", section)  # and none round the block
+
+    def test_the_card_background_colours_each_entry_else_the_usual_dark_purple(self):
+        usual = self.shown("upcoming_stage")
+        self.assertIn("bg-[#14061f]", usual)
+        block = self.Block.objects.create(
+            name="Cards", block_type="diary", title="What's on", diary_shows=["upcoming_stage"], card_background="#123456",
+        )
+        html = render_to_string(block.template, {"block": block})
+        entries = html.count("<li class=\"grid items-center")
+        self.assertEqual(entries, 2)
+        self.assertEqual(html.count('style="background-color: #123456;"'), entries)
+        self.assertNotIn("bg-[#14061f]", html)
+
+    def test_the_card_background_and_the_border_share_the_entry_style(self):
+        block = self.Block.objects.create(
+            name="Both", block_type="diary", title="What's on", diary_shows=["upcoming_stage"],
+            card_background="#123456", border=True, background_colour="#000000",
+        )
+        html = render_to_string(block.template, {"block": block})
+        self.assertIn('style="background-color: #123456;border-color: #1a1a1a;"', html)
 
     def test_the_border_box_is_in_the_form_for_diary_blocks_only(self):
         from home.forms import BlockForm
@@ -2488,7 +2535,7 @@ class SeoTests(TestCase):
     def test_the_fonts_come_from_this_site(self):
         html = self.client.get(reverse("auditions")).content.decode()
         self.assertIn("css/fonts.css", html)
-        self.assertIn("fonts/lato-normal-400-latin.woff2", html)
+        self.assertIn("fonts/source-sans-3-normal-400.woff2", html)
         self.assertNotIn("googleapis", html)
         self.assertNotIn("gstatic", html)
 
@@ -2884,7 +2931,8 @@ class WidescreenBannerTests(TestCase):
     def render(self, public_page=True, **fields):
         from home.models import Block
 
-        block = Block.objects.create(name="T", block_type="text", title="Hello", subtitle="There", **fields)
+        fields.setdefault("title", "Hello")
+        block = Block.objects.create(name="T", block_type="text", subtitle="There", **fields)
         return render_to_string("home/blocks/_heading.html", {"block": block, "public_page": public_page})
 
     def test_a_banner_runs_the_full_width_in_the_blocks_colours(self):
@@ -2896,6 +2944,47 @@ class WidescreenBannerTests(TestCase):
         self.assertIn("linear-gradient(to bottom, #112233, #445566)", html)
         self.assertIn("color: #ffeedd", html)
         self.assertIn("Hello", html)
+        self.assertIn("There", html)
+
+    def test_title_gradient_fades_the_banner_to_black_only_beyond_the_content_width(self):
+        html = self.render(
+            widescreen_banner=True, title_gradient=True, background_colour="#112233", background_colour_2="#445566"
+        )
+        self.assertIn(
+            "linear-gradient(to right, #000000, #112233 calc(50% - 36rem), #112233 calc(50% + 36rem), #000000)", html
+        )
+        self.assertNotIn("#445566", html)  # the block's own second colour is not used
+
+    def test_title_gradient_uses_the_title_background_or_else_the_theme_colour(self):
+        html = self.render(widescreen_banner=True, title_gradient=True, title_background="#123456", background_colour="#112233")
+        self.assertIn("#123456 calc(50% - 36rem)", html)
+        self.assertNotIn("#112233", html)
+        html = self.render(widescreen_banner=True, title_gradient=True)
+        self.assertIn("var(--color-base-200) calc(50% - 36rem)", html)
+
+    def test_title_gradient_does_nothing_without_a_widescreen_banner(self):
+        html = self.render(title_gradient=True, background_colour="#112233")
+        self.assertNotIn("calc(50% - 36rem)", html)
+
+    def test_the_title_gradient_box_is_in_the_form_after_the_banner_box(self):
+        from home.models import WebPage
+
+        self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
+        page = WebPage.objects.create(title="About", slug="about")
+        html = self.client.get(reverse("block-create", args=[page.pk])).content.decode()
+        self.assertIn('name="title_gradient"', html)
+        self.assertLess(html.index('name="widescreen_banner"'), html.index('name="title_gradient"'))
+
+    def test_the_subtitle_is_not_in_the_banner_but_the_first_line_of_the_content(self):
+        html = self.render(widescreen_banner=True, background_colour="#112233")
+        band = html[html.index("<header"):html.index("</header>")]
+        self.assertIn("Hello", band)
+        self.assertNotIn("There", band)
+        self.assertIn("There", html[html.index("</header>"):])  # under the band, in the content
+
+    def test_a_banner_without_a_title_has_no_band_but_still_shows_the_subtitle(self):
+        html = self.render(widescreen_banner=True, title="")
+        self.assertNotIn("data-widescreen-banner", html)
         self.assertIn("There", html)
 
     def test_the_title_colour_and_background_win_in_a_banner(self):
@@ -2922,13 +3011,14 @@ class WidescreenBannerTests(TestCase):
         self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
         page = WebPage.objects.create(title="About", slug="about")
         response = self.client.get(reverse("block-create", args=[page.pk]))
-        for name in ("background_colour", "background_colour_2", "text_colour", "title_colour", "title_background"):
+        for name in ("background_colour", "background_colour_2", "text_colour", "title_colour", "title_background", "card_background"):
             self.assertContains(response, f'name="{name}"')
-        self.assertContains(response, "data-modal", count=6)  # the five fields, plus the script's own test
+        self.assertContains(response, "data-modal", count=7)  # the six fields, plus the script's own test
 
     def test_without_a_colour_the_banner_uses_the_theme_colour(self):
         html = self.render(widescreen_banner=True)
         self.assertIn("bg-base-200", html)
+        self.assertNotIn("#000000", html)
 
     def test_it_is_off_unless_ticked_and_only_on_a_public_page(self):
         self.assertNotIn("data-widescreen-banner", self.render(widescreen_banner=False))
@@ -3541,3 +3631,39 @@ class TitleFontTests(TestCase):
         self.assertIn("font-weight: 400 !important", css)
         self.assertIn("letter-spacing: 0.03em", css)
         self.assertTrue((settings.BASE_DIR / "backstage/static/fonts/marcellus-normal-400.ttf").is_file())
+
+    def test_the_text_font_is_source_sans_3_served_from_this_site_and_block_titles_are_semibold(self):
+        from home.models import Block, PageBlock, WebPage
+
+        page = WebPage.objects.create(title="Fonts", slug="fonts")
+        PageBlock.objects.create(page=page, block=Block.objects.create(name="T", block_type="text", title="A title", text="x"), position=1)
+        html = self.client.get(reverse("webpage", args=["fonts"])).content.decode()
+        self.assertNotIn("fonts.googleapis.com", html)
+        self.assertIn("data-block-title", html)
+        self.assertIn("fonts/source-sans-3-normal-400.woff2", html)
+        css = (settings.BASE_DIR / "backstage/static/css/fonts.css").read_text(encoding="utf-8")
+        self.assertIn("font-family: 'Source Sans 3'", css)
+        self.assertNotIn("Lato", css)
+        self.assertIn("font-weight: 600 !important", css)
+        self.assertIn("h1, h2 {\n  font-family: 'Source Sans 3'", css)  # main titles
+        self.assertIn("[data-production-title] {\n  font-family: 'Marcellus'", css)  # except a production's own title
+        for name in ("normal-400", "normal-600", "normal-700", "italic-400", "italic-700"):
+            self.assertTrue((settings.BASE_DIR / f"backstage/static/fonts/source-sans-3-{name}.woff2").is_file(), name)
+        self.assertEqual(list((settings.BASE_DIR / "backstage/static/fonts").glob("lato-*")), [])
+
+
+class ProductionTitleFontTests(TestCase):
+    def test_the_title_of_a_production_is_marked_so_it_stays_marcellus(self):
+        production = Production.objects.create(title="Marked Play", published=True)
+        html = self.client.get(reverse("public-production", args=[production.pk])).content.decode()
+        self.assertRegex(html, r"<h[12] data-production-title[^>]*>Marked Play</h[12]>")
+
+
+class BlockEditorToolsTests(TestCase):
+    def test_every_rich_text_box_in_a_block_has_the_same_icons_as_the_hero_image_text(self):
+        from home.forms import BLOCK_TEXT_TOOLS, BlockColumnForm, BlockForm
+
+        hero = BlockForm(initial={"block_type": "hero_image"}).fields["text"].widget.attrs["data-tools"]
+        column = BlockColumnForm().fields["text"].widget.attrs["data-tools"]
+        self.assertEqual(hero, BLOCK_TEXT_TOOLS)
+        self.assertEqual(column, hero)
