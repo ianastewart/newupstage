@@ -1,11 +1,14 @@
 {# A production's public view: the box on its public page, also shown on the stage shows page for each one coming soon. #}
-<div class="space-y-6 rounded-box p-6 shadow-sm md:p-8" style="background-color: {{ production.public_background }};{% if production.public_text_colour %} color: {{ production.public_text_colour }};{% endif %}">
+<div class="space-y-6 rounded-box shadow-sm {% if compact %}p-2{% else %}p-6 md:p-8{% endif %}" style="background-color: {{ production.public_background }};{% if production.public_text_colour %} color: {{ production.public_text_colour }};{% endif %}">
+  {# Nothing to show in the header (no title, strap line or description): no header, so no gap where it would be. #}
+  {% if show.title or show.strap_line and production.strap_line or show.description and production.description %}
   <header class="text-center">
     {# Embedded in a page with its own heading (the stage shows' Coming soon), the title is a lower level heading. #}
     {% if show.title %}{% if embedded %}<h2 class="text-3xl font-bold">{{ production.title }}</h2>{% else %}<h1 class="text-3xl font-bold">{{ production.title }}</h1>{% endif %}{% endif %}
     {% if show.strap_line and production.strap_line %}<p class="mt-1 text-lg italic opacity-80">{{ production.strap_line }}</p>{% endif %}
     {% if show.description and production.description %}<div class="mx-auto max-w-2xl">{{ production.description|linebreaks }}</div>{% endif %}
   </header>
+  {% endif %}
   <div class="mx-auto w-full max-w-2xl">
     {% if image %}
       <img src="{{ image.image.url }}" alt="{{ image.description|default:production.title }}" fetchpriority="high" class="{% if bare %}mx-auto max-h-[75vh] w-auto max-w-full{% else %}block h-auto w-full{% endif %} rounded-box" />
@@ -18,6 +21,7 @@
       {% endif %}
     {% endif %}
     {# The button (or the archive message) centred under the image, then the broadcast date, with the venue logo beside them. #}
+    {% if ticket_url or listen_url or production.awaiting_archive or video_url or production.broadcast_datetime or show.venue_logo and venue.logo.image %}
     <div class="mt-4 flex flex-wrap items-center justify-center gap-4 text-center">
       {% if ticket_url %}
         <a href="{{ ticket_url }}" class="btn btn-primary btn-md shadow-lg" target="_blank" rel="noopener noreferrer">Buy Tickets</a>
@@ -37,6 +41,7 @@
       {% endwith %}
       {% if show.venue_logo and venue.logo.image %}<img src="{{ venue.logo.image.url }}" alt="{{ venue.name }}" loading="lazy" class="h-auto max-h-[72px] w-auto max-w-full" />{% endif %}
     </div>
+    {% endif %}
   </div>
   {% if awaiting_date %}<p class="text-center text-lg italic">Awaiting broadcast date</p>{% endif %}
   {% if show.cast or show.team %}{% include "home/_production_cast_team.html" %}{% endif %}

@@ -92,6 +92,7 @@ class Person(models.Model):
     consent_date = models.DateField(null=True, blank=True)
     backstage_interest = models.BooleanField(default=False)
     acting_interest = models.BooleanField(default=False)
+    writing_interest = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
 
     class Meta:

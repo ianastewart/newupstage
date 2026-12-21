@@ -251,7 +251,7 @@ class ContactForm(forms.ModelForm):
 
     class Meta:
         model = models.Person
-        fields = ["first_name", "last_name", "email", "email_consent", "acting_interest", "backstage_interest", "mobile"]
+        fields = ["first_name", "last_name", "email", "email_consent", "acting_interest", "backstage_interest", "writing_interest", "mobile"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -259,8 +259,8 @@ class ContactForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        if not any(cleaned.get(name) for name in ("email_consent", "acting_interest", "backstage_interest")):
-            raise forms.ValidationError("Please tick at least one box: the newsletter, acting or backstage.")
+        if not any(cleaned.get(name) for name in ("email_consent", "acting_interest", "backstage_interest", "writing_interest")):
+            raise forms.ValidationError("Please tick at least one box: the newsletter, acting, backstage roles or writing.")
         return cleaned
 
     def save(self, commit=True):

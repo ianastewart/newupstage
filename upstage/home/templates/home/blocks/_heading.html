@@ -4,7 +4,7 @@
 {% with heading=block.heading %}
   {% if heading or block.subtitle %}
     {% if block.widescreen_banner and public_page %}
-      <header class="full-bleed -mt-6 mb-6 py-8{% if not block.title_background and not block.background_colour %} bg-base-200{% endif %}" style="{% if block.title_background %}background-color: {{ block.title_background }};{% else %}{{ block.background_css }}{% endif %}{% if block.title_colour %} color: {{ block.title_colour }};{% elif block.text_colour %} color: {{ block.text_colour }};{% endif %}" data-widescreen-banner>
+      <header class="full-bleed -mt-6 mb-6 py-3{% if not block.title_background and not block.background_colour %} bg-base-200{% endif %}" style="{% if block.title_background %}background-color: {{ block.title_background }};{% else %}{{ block.background_css }}{% endif %}{% if block.title_colour %} color: {{ block.title_colour }};{% elif block.text_colour %} color: {{ block.text_colour }};{% endif %}" data-widescreen-banner>
         <div class="mx-auto max-w-6xl px-6{% if block.centre_heading %} text-center{% endif %}">
           {% if heading %}<h2 class="text-4xl font-bold">{{ heading }}</h2>{% endif %}
           {% if block.subtitle %}<p class="mt-1 text-xl opacity-80">{{ block.subtitle }}</p>{% endif %}

@@ -690,14 +690,16 @@ def other_roles(request, pk):
 
 def contact_list(request):
     """
-    People who asked for the newsletter or said they are interested in acting or backstage, by first name.
-    ?interest=newsletter|acting|backstage narrows it, ?email=with|without by whether they have an email,
+    People who asked for the newsletter or said they are interested in acting, backstage roles or writing, by first name.
+    ?interest=newsletter|acting|backstage|writing narrows it, ?email=with|without by whether they have an email,
     ?q= searches, ?sort=date puts the newest first (the default is by name).
     """
-    interests = {"newsletter": "Newsletter", "acting": "Acting", "backstage": "Backstage"}
-    fields = {"newsletter": "email_consent", "acting": "acting_interest", "backstage": "backstage_interest"}
+    interests = {"newsletter": "Newsletter", "acting": "Acting", "backstage": "Backstage", "writing": "Writing"}
+    fields = {
+        "newsletter": "email_consent", "acting": "acting_interest", "backstage": "backstage_interest", "writing": "writing_interest",
+    }
     contacts = models.Person.objects.filter(
-        Q(email_consent=True) | Q(acting_interest=True) | Q(backstage_interest=True)
+        Q(email_consent=True) | Q(acting_interest=True) | Q(backstage_interest=True) | Q(writing_interest=True)
     )
     sort = "date" if request.GET.get("sort") == "date" else "name"
     if sort == "date":

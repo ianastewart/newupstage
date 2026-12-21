@@ -48,6 +48,7 @@
                 {% if contact.email_consent %}<span class="badge badge-sm badge-secondary">Newsletter</span>{% endif %}
                 {% if contact.acting_interest %}<span class="badge badge-sm badge-secondary">Acting</span>{% endif %}
                 {% if contact.backstage_interest %}<span class="badge badge-sm badge-secondary">Backstage</span>{% endif %}
+                {% if contact.writing_interest %}<span class="badge badge-sm badge-secondary">Writing</span>{% endif %}
               </td>
               <td class="whitespace-nowrap">{{ contact.consent_date|date:"j M Y" }}</td>
               <td class="whitespace-nowrap text-right">

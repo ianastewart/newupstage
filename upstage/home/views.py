@@ -133,7 +133,7 @@ def webpage(request, slug):
 
 
 CONTACT_SALT = "contact-form"  # signs the details waiting for the person to confirm their email address
-CONTACT_FIELDS = ("first_name", "last_name", "email", "mobile", "email_consent", "acting_interest", "backstage_interest")
+CONTACT_FIELDS = ("first_name", "last_name", "email", "mobile", "email_consent", "acting_interest", "backstage_interest", "writing_interest")
 CONTACT_LINK_DAYS = 3
 
 
@@ -158,7 +158,8 @@ def send_contact_confirmation(details, request):
 def notify_contact(person, new):
     """Tell the company someone confirmed a contact form. A mail problem is logged, never shown to the visitor."""
     interests = [label for flag, label in (
-        (person.email_consent, "the newsletter"), (person.acting_interest, "acting"), (person.backstage_interest, "backstage"),
+        (person.email_consent, "the newsletter"), (person.acting_interest, "acting"), (person.backstage_interest, "backstage roles"),
+        (person.writing_interest, "writing"),
     ) if flag]
     body = "\n".join([
         "Someone completed the contact form on the website and confirmed their email address.", "",
@@ -188,7 +189,7 @@ def save_contact(details):
     if new:
         person = Person(first_name=details["first_name"], last_name=details["last_name"], email=details["email"])
     changed = new
-    for flag in ("email_consent", "acting_interest", "backstage_interest"):
+    for flag in ("email_consent", "acting_interest", "backstage_interest", "writing_interest"):
         if details[flag] and not getattr(person, flag):
             setattr(person, flag, True)
             changed = True

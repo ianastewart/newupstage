@@ -1,3 +1,4 @@
+import colorsys
 import html as html_lib
 import re
 
@@ -305,6 +306,10 @@ class Block(models.Model):
         "Centre the title and subtitle", default=False,
         help_text="The title and subtitle are centred instead of at the left.",
     )
+    border = models.BooleanField(
+        "Border", default=False,
+        help_text="Diary blocks: a border round each production, one step lighter than the block's background colour.",
+    )
     widescreen_banner = models.BooleanField(
         "Widescreen banner", default=False,
         help_text="The title (and subtitle) is shown as a band across the full width of the screen, in the block's "
@@ -419,6 +424,21 @@ class Block(models.Model):
             f"background-color: {self.background_colour}; "
             f"background-image: linear-gradient({direction}, {self.background_colour}, {self.background_colour_2});"
         )
+
+    @property
+    def border_css(self):
+        """
+        The colour of the border round each diary entry as CSS (empty unless the block has a Border): the background colour made one step lighter,
+        a step being a tenth of the way up the scale of lightness. With no background colour, a faint touch of the text colour.
+        """
+        if not self.border:
+            return ""
+        if not self.background_colour:
+            return "border-color: color-mix(in srgb, currentColor 25%, transparent);"
+        r, g, b = (int(self.background_colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        hue, lightness, saturation = colorsys.rgb_to_hls(r, g, b)
+        r, g, b = colorsys.hls_to_rgb(hue, min(1.0, lightness + 0.1), saturation)
+        return f"border-color: #{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x};"
 
     @property
     def has_text(self):

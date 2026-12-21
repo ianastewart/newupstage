@@ -1,4 +1,12 @@
 {# The contact block's form (`form`, and `block`). #}
+<style>
+  /* The fields and the tick boxes are lavender. The --chk* and --input-color lines are for the tick box when it is ticked. */
+  .contact-form input:not([type=checkbox]):not([type=hidden]), .contact-form select, .contact-form textarea { background-color: #c4b5fd; color: #2e3440; }
+  .contact-form .checkbox { background-color: #c4b5fd !important; border-color: #a78bfa !important; --input-color: #c4b5fd; --chkbg: #c4b5fd; --chkfg: #2e3440; color: #2e3440; }
+  /* The Send button is the same lavender as the fields, with a dark border and big, bold dark text. */
+  .contact-form button[type=submit] { background-color: #c4b5fd !important; border: 2px solid #3b0764 !important; color: #2e3440 !important; font-size: 1.25rem; font-weight: 700; }
+  .contact-form button[type=submit]:hover { background-color: #b09cfb !important; }
+</style>
 <form method="POST" action="" data-theme="nord" class="contact-form max-w-xl bg-transparent text-inherit">
   {% csrf_token %}
   <input type="hidden" name="contact_block" value="{{ block.pk }}" />
@@ -23,11 +31,15 @@
       </label>
       <label class="flex cursor-pointer items-center gap-3">
         <input type="checkbox" name="{{ form.backstage_interest.html_name }}" id="{{ form.backstage_interest.auto_id }}_{{ b }}" class="checkbox" data-interest{% if form.backstage_interest.value %} checked{% endif %} />
-        <span>Backstage</span>
+        <span>Backstage roles</span>
+      </label>
+      <label class="flex cursor-pointer items-center gap-3">
+        <input type="checkbox" name="{{ form.writing_interest.html_name }}" id="{{ form.writing_interest.auto_id }}_{{ b }}" class="checkbox" data-interest{% if form.writing_interest.value %} checked{% endif %} />
+        <span>Writing</span>
       </label>
     </div>
     {% for error in form.non_field_errors %}<p class="text-error text-sm" role="alert">{{ error }}</p>{% endfor %}
-    <div data-mobile{% if not form.acting_interest.value and not form.backstage_interest.value %} hidden{% endif %}>
+    <div data-mobile{% if not form.acting_interest.value and not form.backstage_interest.value and not form.writing_interest.value %} hidden{% endif %}>
       <label class="label" for="{{ form.mobile.auto_id }}_{{ b }}">Mobile number (optional)</label>
       <input type="tel" name="{{ form.mobile.html_name }}" id="{{ form.mobile.auto_id }}_{{ b }}" class="input w-full" value="{{ form.mobile.value|default:'' }}" autocomplete="tel" />
       {% for error in form.mobile.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
@@ -41,7 +53,7 @@
       ticks.forEach(function (t) { t.addEventListener("change", show); });
     })(document.currentScript.previousElementSibling);
   </script>
-  <div class="mt-6 flex justify-end">
+  <div class="mt-6 flex justify-start">
     <button type="submit" class="btn btn-primary">Send</button>
   </div>
 </form>

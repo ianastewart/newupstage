@@ -1522,6 +1522,43 @@ class DiaryBlockTests(TestCase):
         self.assertEqual(self.titles("recent_radio", "upcoming_radio"), past + ["Coming Radio"])
         self.assertEqual(self.titles(), [])
 
+    def test_a_border_is_one_step_lighter_than_the_background_colour(self):
+        block = self.Block(block_type="diary", border=True, background_colour="#000000")
+        self.assertEqual(block.border_css, "border-color: #1a1a1a;")  # one step: a tenth of the way up the lightness scale
+        self.assertEqual(self.Block(border=True, background_colour="#ffffff").border_css, "border-color: #ffffff;")  # already as light as it goes
+        # A gradient's border follows its first colour.
+        gradient = self.Block(border=True, background_colour="#000000", background_colour_2="#ff0000")
+        self.assertEqual(gradient.border_css, "border-color: #1a1a1a;")
+        self.assertEqual(self.Block(border=True).border_css, "border-color: color-mix(in srgb, currentColor 25%, transparent);")
+        self.assertEqual(self.Block(border=False, background_colour="#000000").border_css, "")
+
+    def test_the_border_is_round_each_entry_not_the_whole_block(self):
+        plain = self.shown("upcoming_stage")
+        self.assertNotIn("border-2", plain)
+        block = self.Block.objects.create(
+            name="Bordered", block_type="diary", title="What's on", diary_shows=["upcoming_stage"],
+            border=True, background_colour="#000000",
+        )
+        html = render_to_string(block.template, {"block": block})
+        entries = html.count("<li class=\"grid items-center")
+        self.assertEqual(entries, 2)  # the two stage plays coming up
+        self.assertEqual(html.count("border-2 border-solid"), entries)  # one border each
+        self.assertEqual(html.count('style="border-color: #1a1a1a;"'), entries)
+        section = html[html.index("<section"):html.index(">", html.index("<section"))]
+        self.assertNotIn("border", section)  # and none round the block
+
+    def test_the_border_box_is_in_the_form_for_diary_blocks_only(self):
+        from home.forms import BlockForm
+
+        self.assertIn('name="border"', str(BlockForm()["border"]))
+        self.client.force_login(backstage_user("member", "member@example.com", "a-Long-pa55word!"))
+        from home.models import WebPage
+
+        page = WebPage.objects.create(title="About", slug="about")
+        html = self.client.get(reverse("block-create", args=[page.pk])).content.decode()
+        self.assertIn('data-for="diary" class="-mt-2"', html)
+        self.assertIn('name="border"', html)
+
     def test_the_form_keeps_the_ticked_boxes_and_defaults_to_upcoming_stage_plays(self):
         from home.forms import BlockForm
 
@@ -1602,8 +1639,11 @@ class ContactBlockTests(TestCase):
         self.assertIn("Sign me up for the newsletter", html)
         self.assertIn("I am also interested in", html)
         self.assertIn("Mobile number (optional)", html)
-        for name in ("first_name", "last_name", "email", "email_consent", "acting_interest", "backstage_interest", "mobile"):
+        for name in ("first_name", "last_name", "email", "email_consent", "acting_interest", "backstage_interest", "writing_interest", "mobile"):
             self.assertIn(f'name="{name}"', html)
+        self.assertIn("<span>Backstage roles</span>", html)
+        self.assertIn("<span>Writing</span>", html)
+        self.assertNotIn("<span>Backstage</span>", html)
 
     def confirmation_link(self, data=None):
         """Post the form and return the link in the email sent to the person."""
@@ -1626,6 +1666,17 @@ class ContactBlockTests(TestCase):
         self.assertIn("confirm your email", message.subject)
         self.assertEqual(len(mail.outbox), 1)  # nobody else is told yet
         self.assertIn("emailed you a link", self.client.get(f"{self.url}?sent={self.block.pk}").content.decode())
+
+    def test_a_writing_interest_alone_is_enough_and_is_saved_and_reported(self):
+        from django.core import mail
+
+        data = {k: v for k, v in self.data.items() if k not in ("email_consent", "acting_interest")}
+        data["writing_interest"] = "on"
+        _, link = self.confirmation_link(data)
+        self.client.get(link)
+        person = Person.objects.get(email="ann@example.com")
+        self.assertEqual((person.writing_interest, person.acting_interest, person.email_consent), (True, False, False))
+        self.assertIn("Interested in: writing", mail.outbox[-1].body)
 
     def test_opening_the_link_adds_the_person_and_emails_the_company(self):
         import datetime
@@ -1690,7 +1741,7 @@ class ContactBlockTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertContains(response, "not valid or has expired", status_code=400)
         stale = dumps({"first_name": "A", "last_name": "B", "email": "a@example.com", "mobile": "", "email_consent": True,
-                       "acting_interest": False, "backstage_interest": False}, salt="contact-form")
+                       "acting_interest": False, "backstage_interest": False, "writing_interest": False}, salt="contact-form")
         with mock.patch("django.core.signing.time.time", return_value=time.time() + 4 * 24 * 3600):
             self.assertEqual(self.client.get(reverse("contact-confirm", args=[stale])).status_code, 400)
         self.assertEqual(Person.objects.count(), 0)
@@ -1721,7 +1772,7 @@ class ContactBlockTests(TestCase):
         for missing in ("first_name", "last_name", "email"):
             response = self.client.post(self.url, {**self.data, missing: ""})
             self.assertEqual(response.status_code, 200, missing)
-        ticks = {k: v for k, v in self.data.items() if k not in ("email_consent", "acting_interest", "backstage_interest")}
+        ticks = {k: v for k, v in self.data.items() if k not in ("email_consent", "acting_interest", "backstage_interest", "writing_interest")}
         response = self.client.post(self.url, ticks)
         self.assertContains(response, "Please tick at least one box")
         self.assertEqual(Person.objects.count(), 0)
@@ -1747,22 +1798,24 @@ class ContactListTests(TestCase):
                               backstage_interest=True, consent_date=datetime.date(2026, 3, 1))
         Person.objects.create(first_name="Cy", last_name="Uninterested", email="cy@example.com")
         Person.objects.create(first_name="Di", last_name="Noemail", acting_interest=True)
+        Person.objects.create(first_name="Ed", last_name="Writer", email="ed@example.com", writing_interest=True)
 
     def setUp(self):
         self.client.force_login(self.user)
 
     def test_it_lists_people_who_ticked_something_by_first_name(self):
         response = self.client.get(reverse("contact-list"))
-        self.assertEqual([str(c) for c in response.context["contacts"]], ["Ann Actor", "Bob Builder", "Di Noemail"])
+        self.assertEqual([str(c) for c in response.context["contacts"]], ["Ann Actor", "Bob Builder", "Di Noemail", "Ed Writer"])
         self.assertContains(response, "bob@example.com")
 
     def test_it_can_be_filtered_and_searched(self):
         names = lambda query: [str(c) for c in self.client.get(reverse("contact-list") + query).context["contacts"]]
         self.assertEqual(names("?interest=acting"), ["Ann Actor", "Di Noemail"])
-        self.assertEqual(names("?email=with"), ["Ann Actor", "Bob Builder"])
+        self.assertEqual(names("?email=with"), ["Ann Actor", "Bob Builder", "Ed Writer"])
+        self.assertEqual(names("?interest=writing"), ["Ed Writer"])
         self.assertEqual(names("?email=without"), ["Di Noemail"])
         self.assertEqual(names("?email=without&interest=backstage"), [])
-        self.assertEqual(names("?email=nonsense"), ["Ann Actor", "Bob Builder", "Di Noemail"])
+        self.assertEqual(names("?email=nonsense"), ["Ann Actor", "Bob Builder", "Di Noemail", "Ed Writer"])
         self.assertEqual(names("?interest=newsletter"), ["Bob Builder"])
         self.assertEqual(names("?interest=backstage"), ["Bob Builder"])
         self.assertEqual(names("?q=builder"), ["Bob Builder"])
@@ -1770,9 +1823,9 @@ class ContactListTests(TestCase):
 
     def test_it_can_be_sorted_by_date_newest_first_or_by_name(self):
         names = lambda query: [str(c) for c in self.client.get(reverse("contact-list") + query).context["contacts"]]
-        self.assertEqual(names("?sort=date"), ["Bob Builder", "Ann Actor", "Di Noemail"])  # no date last
-        self.assertEqual(names("?sort=name"), ["Ann Actor", "Bob Builder", "Di Noemail"])
-        self.assertEqual(names("?sort=nonsense"), ["Ann Actor", "Bob Builder", "Di Noemail"])
+        self.assertEqual(names("?sort=date"), ["Bob Builder", "Ann Actor", "Di Noemail", "Ed Writer"])  # no date last
+        self.assertEqual(names("?sort=name"), ["Ann Actor", "Bob Builder", "Di Noemail", "Ed Writer"])
+        self.assertEqual(names("?sort=nonsense"), ["Ann Actor", "Bob Builder", "Di Noemail", "Ed Writer"])
         self.assertEqual(names("?sort=date&interest=acting"), ["Ann Actor", "Di Noemail"])
 
     def test_each_person_has_view_edit_and_delete_links(self):
