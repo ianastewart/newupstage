@@ -1,13 +1,16 @@
-{# One radio play as a tile: its title at the top, the image straight under it, then the broadcast date; it links to the play's page. The radio archive's tiles, and its coming soon section. Needs `play` (with `broadcast_at`) and `date_format` (the Django date format for the date). #}
+{# One radio play as a card, laid out like the cards in the backstage production list: the image at the top (cropped to fit), the title under it and the broadcast date below that; it links to the play's page. The radio archive's cards, and its coming soon section. Needs `play` (with `broadcast_at`) and `date_format` (the Django date format for the date). #}
 <a href="{% url 'public-production' play.pk %}" data-radio-tile class="card bg-base-300 shadow-sm transition hover:shadow-md">
-  {# Room for two lines, so the images line up across a row whether a title wraps or not. #}
-  <p class="flex min-h-[4.25rem] items-center justify-center px-3 pt-3 pb-1 text-center font-semibold leading-snug">{{ play.title }}</p>
-  <figure class="aspect-square w-full items-start! justify-center bg-base-300">
+  <figure class="bg-base-300">
     {% with cover=play.default_image %}
       {% if cover %}
-        <img src="{{ cover.image.image.url }}" alt="{{ play.title }}" loading="lazy" class="max-h-full max-w-full object-contain" />
+        <img src="{{ cover.image.image.url }}" alt="{{ play.title }}" loading="lazy" class="aspect-[4/3] w-full object-cover" />
+      {% else %}
+        <div class="flex aspect-[4/3] w-full items-center justify-center bg-neutral text-4xl font-bold text-neutral-content">{{ play.title|first|upper }}</div>
       {% endif %}
     {% endwith %}
   </figure>
-  {% if play.broadcast_at %}<p class="p-3 text-center text-sm opacity-70">{{ play.broadcast_at|date:date_format }}</p>{% endif %}
+  <div class="card-body gap-1 p-3">
+    <p class="font-semibold leading-snug">{{ play.title }}</p>
+    {% if play.broadcast_at %}<p class="mt-auto text-sm opacity-70">{{ play.broadcast_at|date:date_format }}</p>{% endif %}
+  </div>
 </a>
