@@ -39,7 +39,14 @@ def env_list(name):
     return [item.strip() for item in os.environ.get(name, '').split(',') if item.strip()]
 
 
+# The old website's addresses, which point at this server too: a request for one goes to the "we have moved" page of the new
+# site, NEW_SITE_URL (see home.middleware.OldSiteRedirectMiddleware). DJANGO_OLD_HOSTS replaces the list.
+OLD_SITE_HOSTS = [host.lower() for host in env_list('DJANGO_OLD_HOSTS')] or ['upstagetheatrecompany.co.uk', 'www.upstagetheatrecompany.co.uk']
+NEW_SITE_URL = os.environ.get('NEW_SITE_URL', 'https://upstagesurrey.co.uk')
+
 ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS')
+if ALLOWED_HOSTS:  # (left empty in development, when Django allows localhost itself)
+    ALLOWED_HOSTS += [host for host in OLD_SITE_HOSTS if host not in ALLOWED_HOSTS]
 
 # "live" (the default) or "sandbox": a copy of the site that only logged in members of the sandbox group can see.
 SITE_MODE = os.environ.get('SITE_MODE', 'live')
@@ -75,6 +82,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # First: a request for the old website's address is sent to the new site's "we have moved" page, whatever it asked for.
+    'home.middleware.OldSiteRedirectMiddleware',
     'django.middleware.security.SecurityMiddleware',
     # Serves the static files (collectstatic puts them in STATIC_ROOT) when the app is run by gunicorn.
     'whitenoise.middleware.WhiteNoiseMiddleware',

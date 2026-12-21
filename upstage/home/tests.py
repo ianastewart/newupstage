@@ -3727,3 +3727,40 @@ class AuditionsBackgroundTests(TestCase):
         self.assertIn("data-submit-on-done", html)  # Done in the colour window saves it...
         form = html[html.index(reverse("auditions-background")):]
         self.assertNotIn('type="submit"', form[:form.index("</form>")])  # ...so there is no Save button
+
+
+class OldSiteRedirectTests(TestCase):
+    """A request for the old website's address goes to the new site's "we have moved" page."""
+
+    OLD = "upstagetheatrecompany.co.uk"
+    MOVED = "https://upstagesurrey.co.uk/redirect/"
+
+    def get(self, path, host):
+        from django.test import override_settings
+
+        with override_settings(ALLOWED_HOSTS=["testserver", self.OLD, f"www.{self.OLD}"]):
+            return self.client.get(path, HTTP_HOST=host)
+
+    def test_the_old_address_goes_to_the_moved_page_of_the_new_site(self):
+        for host in (self.OLD, f"www.{self.OLD}"):
+            response = self.get("/", host)
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response["Location"], self.MOVED)
+
+    def test_whatever_the_old_address_asked_for_it_goes_to_the_same_place(self):
+        for path in ("/radio-plays", "/page/about/?x=1", "/backstage/", "/accounts/login/"):
+            self.assertEqual(self.get(path, f"www.{self.OLD}")["Location"], self.MOVED)
+
+    def test_a_port_or_capitals_make_no_difference(self):
+        self.assertEqual(self.get("/", f"WWW.{self.OLD.upper()}:443")["Location"], self.MOVED)
+
+    def test_the_new_address_is_not_redirected(self):
+        response = self.client.get(reverse("moved"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "We have a new website")
+
+    def test_the_old_and_new_addresses_have_defaults(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.OLD_SITE_HOSTS, [self.OLD, f"www.{self.OLD}"])
+        self.assertEqual(settings.NEW_SITE_URL, "https://upstagesurrey.co.uk")

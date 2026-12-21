@@ -7,6 +7,17 @@
     let saved = JSON.parse(document.getElementById('colour-saved').textContent);
     const canSave = {% if is_backstage %}true{% else %}false{% endif %};
     const pickers = [];  // each picker's way of drawing itself again after a colour is saved
+    // Tailwind's colours (its standard hex values): five hues in the shades from 200 to 950, for the window pickers' second tab.
+    const TAILWIND_SHADES = [200, 300, 400, 500, 600, 700, 800, 900, 950];
+    const TAILWIND = [
+      ['Blue', ['#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a', '#172554']],
+      ['Indigo', ['#c7d2fe', '#a5b4fc', '#818cf8', '#6366f1', '#4f46e5', '#4338ca', '#3730a3', '#312e81', '#1e1b4b']],
+      ['Violet', ['#ddd6fe', '#c4b5fd', '#a78bfa', '#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6', '#4c1d95', '#2e1065']],
+      ['Purple', ['#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87', '#3b0764']],
+      ['Fuchsia', ['#f5d0fe', '#f0abfc', '#e879f9', '#d946ef', '#c026d3', '#a21caf', '#86198f', '#701a75', '#4a044e']],
+    ];
+    let mode = 'palette';  // which tab the windows show: 'palette' (the theme's colours) or 'tailwind'; remembered
+    try { if (localStorage.getItem('colourPickerMode') === 'tailwind') mode = 'tailwind'; } catch (e) { /* no storage: the palette */ }
     const csrf = () => (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
     const isHex = (value) => /^#[0-9a-f]{6}$/.test(value);
 
@@ -76,7 +87,27 @@
       const bottom = document.createElement('div');
       bottom.className = 'flex flex-wrap items-center gap-1.5';
       bottom.setAttribute('aria-label', 'Saved colours');
-      wrap.append(top, bottom);
+      // The Tailwind colours as a grid (a window picker only), under tabs that switch between it and the palette row.
+      const grid = document.createElement('div');
+      grid.setAttribute('aria-label', 'Tailwind colours');
+      grid.className = 'items-center gap-1';
+      grid.style.gridTemplateColumns = `3.75rem repeat(${TAILWIND_SHADES.length}, minmax(0, 1fr))`;
+      const tabs = document.createElement('div');
+      tabs.className = 'join';
+      for (const [id, text] of [['palette', 'Palette'], ['tailwind', 'Tailwind']]) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'btn btn-xs join-item';
+        tab.textContent = text;
+        tab.dataset.mode = id;
+        tab.addEventListener('click', () => {
+          mode = id;
+          try { localStorage.setItem('colourPickerMode', id); } catch (e) { /* not remembered */ }
+          pickers.forEach((redraw) => redraw());
+        });
+        tabs.appendChild(tab);
+      }
+      if (modal) wrap.append(tabs, top, grid, bottom); else wrap.append(top, bottom);
 
       // The current colour; click it for the browser's own chooser.
       const chooser = document.createElement('input');
@@ -139,6 +170,39 @@
         chooser.classList.toggle('opacity-30', !isHex(now));  // no colour chosen: the theme's
       };
       const render = () => {
+        const tailwind = modal && mode === 'tailwind';
+        top.style.display = tailwind ? 'none' : '';
+        grid.style.display = tailwind ? 'grid' : 'none';
+        tabs.querySelectorAll('button').forEach((tab) => {
+          const on = tab.dataset.mode === (tailwind ? 'tailwind' : 'palette');
+          tab.classList.toggle('btn-active', on);
+          tab.setAttribute('aria-pressed', on);
+        });
+        if (modal) {
+          const heads = [document.createElement('span'), ...TAILWIND_SHADES.map((shade) => {
+            const head = document.createElement('span');
+            head.className = 'text-center text-[10px] opacity-70';
+            head.textContent = shade;
+            return head;
+          })];
+          grid.replaceChildren(...heads, ...TAILWIND.flatMap(([hue, values]) => {
+            const name = document.createElement('span');
+            name.className = 'text-xs font-semibold';
+            name.textContent = hue;
+            return [name, ...values.map((value, index) => {
+              const button = swatch(`${hue} ${TAILWIND_SHADES[index]}`, value);
+              button.classList.add('justify-self-center');
+              if (choosing) {  // a saved box must be chosen: these cannot be overwritten either
+                button.disabled = true;
+                button.className += ' cursor-not-allowed opacity-60';
+                button.title = button.ariaLabel = 'Not available: choose one of the saved boxes';
+              } else {
+                button.addEventListener('click', () => change(value));
+              }
+              return button;
+            })];
+          }));
+        }
         top.replaceChildren(...palette.map(([name, value]) => {
           const button = swatch(name, value);
           if (choosing) {  // a saved box must be chosen: the palette cannot be overwritten
