@@ -50,6 +50,15 @@
         dialog.appendChild(box);
         host.append(summary, dialog);
         const open = () => dialog.showModal();
+        // data-submit-on-done: closing the window (Done, Enter, a click outside) saves the form, if the colour changed.
+        if (input.hasAttribute('data-submit-on-done') && input.form) {
+          let savedValue = input.value;
+          dialog.addEventListener('close', () => {
+            if (input.value === savedValue) return;
+            savedValue = input.value;
+            input.form.requestSubmit();
+          });
+        }
         preview.addEventListener('click', open);
         change.addEventListener('click', open);
         dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });  // the dark area outside

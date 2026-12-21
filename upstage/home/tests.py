@@ -1119,7 +1119,7 @@ class ColumnTitleTests(TestCase):
 
     def test_the_title_is_centred_above_the_image(self):
         html = self.render()
-        self.assertIn('<h3 class="text-center text-2xl font-bold leading-tight md:text-3xl -mb-2">Top title</h3>', html)
+        self.assertIn('<h3 data-column-title class="text-center text-2xl font-bold leading-tight md:text-3xl -mb-2">Top title</h3>', html)
         self.assertLess(html.index("Top title"), html.index("<img"))
         self.assertLess(html.index("<img"), html.index("Words"))
 
@@ -2305,8 +2305,9 @@ class AuditionTypeBadgeTests(TestCase):
         production.is_musical = True
         production.save()
         html = render_to_string(block.template, {"block": Block.objects.get(pk=block.pk)})
-        self.assertIn('<span class="badge badge-secondary">Musical</span>', html)
+        self.assertIn('<span class="badge border-yellow-200 bg-yellow-100 text-yellow-900">Musical</span>', html)  # pale yellow
         self.assertNotIn("Stage show", html)
+        self.assertNotIn("badge-secondary", html)
 
 
 class SeoTests(TestCase):
@@ -3668,3 +3669,61 @@ class BlockEditorToolsTests(TestCase):
         column = BlockColumnForm().fields["text"].widget.attrs["data-tools"]
         self.assertEqual(hero, BLOCK_TEXT_TOOLS)
         self.assertEqual(column, hero)
+
+
+class AuditionsBackgroundTests(TestCase):
+    """Backstage can set the background colour of the audition cards on the public Auditions page."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from backstage.models import Event, EventDateTime
+
+        cls.user = backstage_user("member", "member@example.com", "a-Long-pa55word!")
+        production = Production.objects.create(title="Colour Play", published=True)
+        event = Event.objects.create(event_type=Event.EventType.AUDITION)
+        event.productions.add(production)
+        EventDateTime.objects.create(event=event, datetime=timezone.now() + timedelta(days=10))
+
+    def test_the_cards_are_the_usual_navy_until_a_colour_is_set(self):
+        html = self.client.get(reverse("auditions")).content.decode()
+        self.assertIn("bg-[#050b2a]", html)
+
+    def test_a_backstage_user_can_set_the_colour_and_the_public_page_uses_it(self):
+        from backstage.models import SiteSettings
+
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("auditions-background"), {"colour": "#123456"})
+        self.assertRedirects(response, reverse("backstage-auditions"), fetch_redirect_response=False)
+        self.assertEqual(SiteSettings.load().auditions_background, "#123456")
+        self.client.logout()
+        html = self.client.get(reverse("auditions")).content.decode()
+        self.assertIn("background-color: #123456;", html)
+        self.assertNotIn("bg-[#050b2a]", html)
+
+    def test_an_empty_colour_goes_back_to_the_usual_one_and_a_bad_one_is_refused(self):
+        from backstage.models import SiteSettings
+
+        self.client.force_login(self.user)
+        self.client.post(reverse("auditions-background"), {"colour": "#123456"})
+        self.assertEqual(self.client.post(reverse("auditions-background"), {"colour": "red"}).status_code, 400)
+        self.assertEqual(SiteSettings.load().auditions_background, "#123456")  # unchanged
+        self.client.post(reverse("auditions-background"), {"colour": ""})
+        self.assertEqual(SiteSettings.load().auditions_background, "")
+
+    def test_only_a_logged_in_backstage_user_can_set_it_and_only_by_post(self):
+        self.assertNotEqual(self.client.post(reverse("auditions-background"), {"colour": "#123456"}).status_code, 200)
+        from backstage.models import SiteSettings
+
+        self.assertEqual(SiteSettings.load().auditions_background, "")
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("auditions-background")).status_code, 405)
+
+    def test_the_backstage_auditions_page_has_the_colour_form(self):
+        self.client.force_login(self.user)
+        html = self.client.get(reverse("backstage-auditions")).content.decode()
+        self.assertIn('name="colour"', html)
+        self.assertIn(reverse("auditions-background"), html)
+        self.assertIn("data-swatches", html)
+        self.assertIn("data-submit-on-done", html)  # Done in the colour window saves it...
+        form = html[html.index(reverse("auditions-background")):]
+        self.assertNotIn('type="submit"', form[:form.index("</form>")])  # ...so there is no Save button

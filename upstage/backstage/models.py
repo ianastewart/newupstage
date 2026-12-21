@@ -31,6 +31,12 @@ class SiteSettings(models.Model):
         max_length=40, blank=True,
         help_text="The theme every visitor sees on the public pages. Blank: Upstage, or Upstage dark if the visitor's device prefers dark.",
     )
+    auditions_background = models.CharField(
+        max_length=7, blank=True,
+        validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Enter a colour as #rrggbb, e.g. #7a1f2b.")],
+        help_text="#rrggbb; the background of each audition on the public Auditions page and each audition's own page. "
+                  "Blank: the usual dark navy.",
+    )
 
     class Meta:
         verbose_name_plural = "site settings"

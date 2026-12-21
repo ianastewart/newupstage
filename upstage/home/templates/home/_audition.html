@@ -1,6 +1,6 @@
 {# One production's audition view: used by the auditions page and by each audition's own page. #}
 {% with production=view.production %}
-  <article class="card border border-violet-400/40 bg-violet-500/20 shadow-sm">
+  <article class="card text-white shadow-sm{% if not auditions_background %} bg-[#050b2a]{% endif %}"{% if auditions_background %} style="background-color: {{ auditions_background }};"{% endif %}>
     <div class="card-body gap-6">
       {# The picture on the left; on the right, centred, the title and everything else but the characters. On phones they stack. #}
       <div class="grid items-center gap-6 md:grid-cols-[auto_1fr]">
@@ -16,10 +16,10 @@
             {% if view.writers or view.directors %}
               <p class="mt-2 text-sm">
                 {% if view.writers and view.directors and view.writers == view.directors %}
-                  <span class="font-semibold">Written and directed by {{ view.writers|join:", " }}</span>
+                  <span class="font-semibold">Written and directed by {% include "home/_people_links.html" with people=view.writers %}</span>
                 {% else %}
-                  {% if view.writers %}<span class="block"><span class="font-semibold">Written by</span> {{ view.writers|join:", " }}</span>{% endif %}
-                  {% if view.directors %}<span class="block"><span class="font-semibold">Directed by</span> {{ view.directors|join:", " }}</span>{% endif %}
+                  {% if view.writers %}<span class="block"><span class="font-semibold">Written by</span> {% include "home/_people_links.html" with people=view.writers %}</span>{% endif %}
+                  {% if view.directors %}<span class="block"><span class="font-semibold">Directed by</span> {% include "home/_people_links.html" with people=view.directors %}</span>{% endif %}
                 {% endif %}
               </p>
             {% endif %}
@@ -41,7 +41,7 @@
                       {# The venue's name opens a popup with its full address. #}
                       <span class="opacity-80"> <br> <button type="button" class="text-xl link link-hover text-violet-400" onclick="document.getElementById('venue-{{ production.pk }}-{{ forloop.counter }}').showModal()">{{ venue }}</button></span>
                       <dialog id="venue-{{ production.pk }}-{{ forloop.counter }}" class="modal">
-                        <div class="modal-box">
+                        <div class="modal-box text-base-content">
                           <h3 class="text-lg font-bold">{{ venue }}</h3>
                           <address class="mt-2 not-italic">{{ venue.address|linebreaksbr }}</address>
                           <div class="modal-action"><form method="dialog"><button class="btn">Close</button></form></div>
@@ -63,7 +63,7 @@
             {% else %}
               <button type="button" class="btn btn-primary" onclick="document.getElementById('interest-{{ production.pk }}').showModal()">Register your interest</button>
               <dialog id="interest-{{ production.pk }}" class="modal">
-                <div class="modal-box text-left" data-interest-box>
+                <div class="modal-box text-base-content text-left" data-interest-box>
                   <h3 class="text-lg font-bold">Register your interest in {{ production.title }}</h3>
                   <div data-interest-errors></div>
                   <div data-interest-content>
@@ -137,7 +137,7 @@
           {# Boxes in columns; in each box the name and characteristics share a line. #}
           <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {% for character in view.characters %}
-              <div class="rounded-box bg-base-100 px-4 py-3">
+              <div class="rounded-box bg-base-100 px-4 py-3 text-base-content">
                 <dt class="inline font-semibold">{{ character.character_name }}</dt>{% if character.characteristics %}
                 <dd class="inline opacity-80">– {{ character.characteristics }}</dd>{% endif %}
               </div>

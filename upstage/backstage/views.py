@@ -805,6 +805,25 @@ def audition_list(request):
     return render(request, "backstage/auditions.html", {"audition_views": [audition_view(p) for p in upcoming_auditions()]})
 
 
+def set_auditions_background(request):
+    """Set the background colour of the audition cards (POST colour: #rrggbb, or empty for the usual navy), then back to the list."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not can_backstage(request.user):
+        return HttpResponseForbidden("Only the backstage group can change this.")
+    colour = request.POST.get("colour", "").strip().lower()
+    if colour and not colour.startswith("#"):
+        colour = f"#{colour}"
+    row = models.SiteSettings.load()
+    row.auditions_background = colour
+    try:
+        row.full_clean(exclude=["public_theme"])
+    except ValidationError:
+        return HttpResponseBadRequest("Enter the colour as #rrggbb, or leave it empty for the usual one.")
+    row.save()
+    return redirect("backstage-auditions")
+
+
 def actor_list(request):
     """
     Everyone with the Actor role: photos and names, or with details. Alphabetical by first name, or by surname

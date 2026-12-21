@@ -1,4 +1,4 @@
-{# What the Register your interest popup shows after it has been sent (see audition_interest). #}
+{# What the Register your interest popup shows after it has been sent (see audition_interest). Close shuts the popup; on the email link's page, which has no popup, it goes to the audition's page. #}
 {% if step == "errors" %}
   <div role="alert" class="text-sm text-error">
     {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
@@ -6,7 +6,7 @@
   </div>
 {% elif step == "check_email" %}
   <p class="mt-4">Thank you. We have emailed you a link: please open it to confirm your email address and we will record your interest in {{ production.title }}.</p>
-  <div class="modal-action"><button type="button" class="btn btn-primary" onclick="this.closest('dialog')?.close()">Close</button></div>
+  <div class="modal-action"><button type="button" class="btn btn-primary" onclick="const d = this.closest('dialog'); if (d) d.close(); else location.href = '{% url 'audition-detail' production.pk %}';">Close</button></div>
 {% elif step == "consent" %}
   <form method="post" action="{% url 'audition-interest' production.pk %}" class="mt-4 space-y-3" data-interest-form>
     {% csrf_token %}
@@ -23,5 +23,5 @@
   </form>
 {% else %}
   <p class="mt-4">We have recorded your interest in {{ production.title }} and will be in touch soon.</p>
-  <div class="modal-action"><button type="button" class="btn btn-primary" onclick="this.closest('dialog')?.close()">Close</button></div>
+  <div class="modal-action"><button type="button" class="btn btn-primary" onclick="const d = this.closest('dialog'); if (d) d.close(); else location.href = '{% url 'audition-detail' production.pk %}';">Close</button></div>
 {% endif %}

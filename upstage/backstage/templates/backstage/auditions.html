@@ -6,6 +6,13 @@
 <div class="mx-auto max-w-6xl space-y-8 p-6">
   <h1 class="text-center text-4xl font-bold">Auditions</h1>
 
+  {# The background colour of each audition on the public Auditions page (and each audition's own page): Done in the colour window saves it. #}
+  <form method="post" action="{% url 'auditions-background' %}" class="mx-auto flex max-w-xl flex-wrap items-center justify-center gap-x-4 gap-y-2">
+    {% csrf_token %}
+    <label for="id_colour" class="font-semibold">Background colour of the audition cards</label>
+    <input id="id_colour" type="text" name="colour" value="{{ auditions_background }}" maxlength="7" placeholder="#rrggbb" pattern="#?[0-9a-fA-F]{6}" title="A colour as #rrggbb, or empty for the usual one" data-swatches data-modal data-submit-on-done class="input input-bordered" />
+  </form>
+
   {# The same view of each audition as the public page, with an Edit button where the public one has Register your interest. #}
   {% for view in audition_views %}
     {% include "home/_audition.html" with view=view backstage=True %}
@@ -15,4 +22,5 @@
     </div>
   {% endfor %}
 </div>
+{% include "includes/colour_picker.html" %}
 {% endblock %}

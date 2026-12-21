@@ -114,7 +114,15 @@ def themes(request):
         chosen = SiteSettings.load().public_theme
         return chosen if is_theme(chosen) else ""
 
-    return {"themes": THEMES, "public_theme": SimpleLazyObject(find_public_theme)}
+    def find_auditions_background():
+        return SiteSettings.load().auditions_background
+
+    return {
+        "themes": THEMES,
+        "public_theme": SimpleLazyObject(find_public_theme),
+        # The background colour of the audition cards (a #rrggbb, or "" for the usual navy); looked up when a template uses it.
+        "auditions_background": SimpleLazyObject(find_auditions_background),
+    }
 
 
 def colour_palette(request):

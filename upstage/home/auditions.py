@@ -63,7 +63,12 @@ def audition_block(production):
 
 
 def audition_view(production):
-    """Everything a production's audition view shows."""
+    """Everything a production's audition view shows. Its writers and directors have `public_url`, their public page if they have one."""
+    from .views import with_public_urls  # imported here: views imports this module
+
+    writers = [m.person for m in production.team.all() if m.role.name == "Writer"]
+    directors = [m.person for m in production.team.all() if m.role.name == "Director"]
+    with_public_urls(writers + directors)
     return {
         "production": production,
         "block": audition_block(production),
@@ -73,6 +78,6 @@ def audition_view(production):
             d.event.description.strip() for d in production.audition_dates if d.event.description.strip()
         )),
         "characters": production.cast.order_by("id"),
-        "writers": [m.person for m in production.team.all() if m.role.name == "Writer"],
-        "directors": [m.person for m in production.team.all() if m.role.name == "Director"],
+        "writers": writers,
+        "directors": directors,
     }

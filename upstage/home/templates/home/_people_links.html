@@ -1,0 +1,2 @@
+{# People's names, comma separated, each a link to their public page if they have one. Needs `people` (with `public_url`, see views.with_public_urls). #}
+{% for person in people %}{% if person.public_url %}<a href="{{ person.public_url }}" class="link link-hover text-violet-400">{{ person }}</a>{% else %}{{ person }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
